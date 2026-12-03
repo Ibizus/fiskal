@@ -299,6 +299,21 @@ def test_reimport_creates_zero_duplicates(
     assert session.query(Transaction).count() == default_options.movement_count
 
 
+def test_import_rejects_cash_account(session, default_options, tmp_path) -> None:
+    """A cash account never receives a bank import."""
+    cash = Account(name="Cash", currency_code="EUR", is_cash=True)
+    session.add(cash)
+    session.commit()
+    path = write_statement(default_options, tmp_path / "statement.xls")
+
+    with pytest.raises(ImporterError):
+        import_statement(
+            session, OpenbankImporter(), cash, "statement.xls", path.read_bytes()
+        )
+
+    assert list(session.query(Transaction).all()) == []
+
+
 def test_overlap_reimport_adds_only_new_rows(
     session, account, default_options, tmp_path
 ) -> None:

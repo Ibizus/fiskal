@@ -6,7 +6,7 @@ browser and exercise the real page code against a temporary profile database.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
@@ -29,6 +29,7 @@ from fiskal.db.models import (
     Category,
     CostCenter,
     Import,
+    RecurringTemplate,
     Rule,
     Transaction,
 )
@@ -67,9 +68,17 @@ def test_home_page_shows_pending_count_and_last_import(
     """Home shows the pending queue size and the date of the newest import."""
     _seed_pending(isolated_profile, [-1000, -2000])
     factory = build_session_factory(_profile_url(isolated_profile))
+    imported_at = datetime.now(UTC)
     with factory() as session:
         account = session.execute(select(Account)).scalar_one()
-        session.add(Import(account_id=account.id, file_name="a.xls", file_hash="h"))
+        session.add(
+            Import(
+                account_id=account.id,
+                file_name="a.xls",
+                file_hash="h",
+                imported_at=imported_at,
+            )
+        )
         session.commit()
 
     app = AppTest.from_file(str(LAUNCHER)).run()
@@ -77,7 +86,7 @@ def test_home_page_shows_pending_count_and_last_import(
     assert not app.exception, f"App raised an exception: {app.exception}"
     metrics = {m.label: m.value for m in app.metric}
     assert metrics["Pending movements"] == "2"
-    assert metrics["Last import"] == f"{date.today():%Y-%m-%d}"
+    assert metrics["Last import"] == f"{imported_at:%Y-%m-%d}"
 
 
 def test_home_page_links_to_working_pages(isolated_profile: Path) -> None:
@@ -600,7 +609,7 @@ def test_settings_page_renders_seed_items_with_help(isolated_profile: Path) -> N
     assert "Settings" in [h.value for h in app.header]
     section = app.radio(key="settings_section")
     assert section.value == "cost_centers"
-    assert list(section.options) == ["Cost centers", "Categories", "Rules"]
+    assert list(section.options) == ["Cost centers", "Categories", "Rules", "Templates"]
     captions = [caption.value for caption in app.caption]
     assert "Spending shared by the whole household." in captions
     _open_section(app, "categories")
@@ -913,3 +922,114 @@ def test_transactions_page_filters_by_catalog(isolated_profile: Path) -> None:
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert len(app.dataframe[0].value) == EXPECTED_HOME_ROWS
     assert "Household costs" in [c.value for c in app.caption]
+
+
+def test_transactions_creates_manual_entry(isolated_profile: Path) -> None:
+    """A manual entry can be created from the Transactions page."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = Account(name="Cash", currency_code="EUR", is_cash=True)
+        session.add(account)
+        session.commit()
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.text_input(key="new_entry_description").input("Coffee")
+    app.text_input(key="new_entry_amount").input("-2.50")
+    app.selectbox(key="new_entry_category").select_index(
+        _category_index(isolated_profile, CategoryKind.EXPENSE)
+    )
+    app.date_input(key="new_entry_date").set_value(date(2024, 3, 4))
+    app.button(key="new_entry_submit").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Manual entry created." in [s.value for s in app.success]
+    with factory() as session:
+        txn = session.execute(select(Transaction)).scalar_one()
+        assert txn.is_manual is True
+        assert txn.amount_minor == _MANUAL_AMOUNT_MINOR
+        assert txn.operation_date == date(2024, 3, 4)
+
+
+def test_transactions_edits_manual_entry(isolated_profile: Path) -> None:
+    """A manual entry can be edited from the Transactions page."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = Account(name="Cash", currency_code="EUR", is_cash=True)
+        session.add(account)
+        session.commit()
+        category = next(c for c in list_categories(session) if c.kind == "expense")
+        txn = Transaction(
+            account_id=account.id,
+            operation_date=date(2024, 3, 4),
+            value_date=date(2024, 3, 4),
+            original_description="Coffee",
+            normalized_description="coffee",
+            counterparty=None,
+            amount_minor=_MANUAL_AMOUNT_MINOR,
+            balance_minor=None,
+            currency_code="EUR",
+            transaction_type=TransactionType.EXPENSE.value,
+            category_id=category.id,
+            origin="manual",
+            status=TransactionStatus.VALIDATED.value,
+            is_manual=True,
+            identity_key="manual:test",
+        )
+        session.add(txn)
+        session.commit()
+        txn_id = txn.id
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.text_input(key=f"edit_entry_{txn_id}_description").input("Flat white")
+    app.button(key=f"edit_entry_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Entry saved." in [s.value for s in app.success]
+    with factory() as session:
+        stored = session.get(Transaction, txn_id)
+        assert stored.original_description == "Flat white"
+
+
+def test_settings_creates_template(isolated_profile: Path) -> None:
+    """A recurring template can be created from the Settings page."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = Account(name="Cash", currency_code="EUR", is_cash=True)
+        session.add(account)
+        session.commit()
+
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    _open_section(app, "templates")
+    app.text_input(key="settings_template_create_description").input("Sports classes")
+    app.text_input(key="settings_template_create_amount").input("-30.00")
+    app.text_input(key="settings_template_create_day").input("5")
+    expense_position = _category_position(isolated_profile, CategoryKind.EXPENSE)
+    app.selectbox(key="settings_template_create_category").select_index(
+        expense_position
+    )
+    app.button(key="settings_template_create_submit").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert 'Template "Sports classes" created.' in [s.value for s in app.success]
+    with factory() as session:
+        template = session.execute(select(RecurringTemplate)).scalar_one()
+        assert template.description == "Sports classes"
+        assert template.amount_minor == _TEMPLATE_AMOUNT_MINOR
+        assert template.day_of_month == _TEMPLATE_DAY
+        assert template.is_active is True
+
+
+_MANUAL_AMOUNT_MINOR = -250
+_TEMPLATE_AMOUNT_MINOR = -3000
+_TEMPLATE_DAY = 5
+
+
+def _category_position(profile: Path, kind: CategoryKind) -> int:
+    """Return the 0-based position of the first category of ``kind``."""
+    factory = build_session_factory(_profile_url(profile))
+    with factory() as session:
+        categories = list_categories(session)
+    return next(i for i, c in enumerate(categories) if c.kind == kind.value)

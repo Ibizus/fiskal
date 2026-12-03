@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     false,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -71,6 +72,14 @@ def _income_source_values() -> tuple[str, ...]:
     return tuple(member.value for member in IncomeSource)
 
 
+def _recurring_type_values() -> tuple[str, ...]:
+    return tuple(
+        member.value
+        for member in TransactionType
+        if member is not TransactionType.INTERNAL_TRANSFER
+    )
+
+
 class ProfileSetting(Base):
     """A key-value setting that belongs to the profile (for example the language)."""
 
@@ -106,6 +115,9 @@ class Account(Base):
     )
     account_hint: Mapped[str | None] = mapped_column(String(4))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_cash: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -186,6 +198,52 @@ class Category(Base):
         CheckConstraint(
             "default_proration_months IS NULL OR default_proration_months > 0",
             name="ck_categories_proration_months_positive",
+        ),
+    )
+
+
+class RecurringTemplate(Base):
+    """A rule that generates one manual-like transaction per month.
+
+    Templates cover movements that never pass through the bank. Each generated
+    transaction is created already validated with the type, category and cost
+    center chosen here, on ``day_of_month`` of every month from ``start_month``
+    to ``end_month`` (inclusive; optional). A day beyond a month's length falls
+    on that month's last day. Editing a template only changes future months;
+    generated transactions keep the values they were created with.
+    Deactivating stops generation but keeps the history.
+    """
+
+    __tablename__ = "recurring_templates"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
+    description: Mapped[str] = mapped_column(String(255))
+    amount_minor: Mapped[int] = mapped_column(Integer)
+    transaction_type: Mapped[str] = mapped_column(String(20))
+    category_id: Mapped[UUID] = mapped_column(ForeignKey("categories.id"))
+    cost_center_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("cost_centers.id"),
+    )
+    day_of_month: Mapped[int] = mapped_column(Integer)
+    start_month: Mapped[date] = mapped_column(Date)
+    end_month: Mapped[date | None] = mapped_column(Date)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true()
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            f"transaction_type IN {_recurring_type_values()}",
+            name="ck_recurring_templates_type",
+        ),
+        CheckConstraint(
+            "day_of_month >= 1 AND day_of_month <= 31",
+            name="ck_recurring_templates_day_bounds",
+        ),
+        CheckConstraint(
+            "end_month IS NULL OR end_month >= start_month",
+            name="ck_recurring_templates_month_range",
         ),
     )
 
@@ -398,6 +456,9 @@ class Transaction(Base):
     rule_id: Mapped[UUID | None] = mapped_column(ForeignKey("rules.id"))
     guided_action_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("guided_actions.id"), index=True
+    )
+    recurring_template_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("recurring_templates.id"), index=True
     )
 
     __table_args__ = (

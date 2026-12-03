@@ -33,11 +33,22 @@ class AccountCreationError(Exception):
     """Raised when an account or holder cannot be created."""
 
 
-def list_accounts(session: Session, *, active_only: bool = True) -> list[Account]:
-    """Return accounts ordered by name."""
+def list_accounts(
+    session: Session,
+    *,
+    active_only: bool = True,
+    importable_only: bool = False,
+) -> list[Account]:
+    """Return accounts ordered by name.
+
+    ``importable_only`` keeps only accounts that accept bank imports; cash
+    accounts hold manual entries and never receive a statement.
+    """
     statement = select(Account)
     if active_only:
         statement = statement.where(Account.is_active.is_(True))
+    if importable_only:
+        statement = statement.where(Account.is_cash.is_(False))
     return list(session.execute(statement.order_by(Account.name)).scalars())
 
 
@@ -133,11 +144,14 @@ def create_account(
     currency_code: str,
     account_hint: str | None = None,
     holder_ids: list[UUID] | None = None,
+    is_cash: bool = False,
 ) -> Account:
     """Create an account, optionally linked to existing holders.
 
     ``account_hint`` is the last four digits of the account number, never the
-    full number. ``currency_code`` is a three-letter ISO code.
+    full number. ``currency_code`` is a three-letter ISO code. ``is_cash``
+    marks an account that holds manual entries only and never receives a bank
+    import, so it is excluded from balances and continuity checks.
     """
     stripped_name = name.strip()
     if not stripped_name:
@@ -159,7 +173,12 @@ def create_account(
         if session.get(Person, holder_id) is None:
             raise AccountCreationError("the holder does not exist")
 
-    account = Account(name=stripped_name, currency_code=currency, account_hint=hint)
+    account = Account(
+        name=stripped_name,
+        currency_code=currency,
+        account_hint=hint,
+        is_cash=is_cash,
+    )
     session.add(account)
     session.flush()
     for holder_id in unique_holder_ids:

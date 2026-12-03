@@ -11,11 +11,13 @@ from fiskal.ui.session import open_session
 from fiskal.ui.settings_categories import render_categories
 from fiskal.ui.settings_cost_centers import render_cost_centers
 from fiskal.ui.settings_rules import render_rules
+from fiskal.ui.settings_templates import render_templates
 
 SECTIONS = {
     "cost_centers": ("settings.tab_cost_centers", render_cost_centers),
     "categories": ("settings.tab_categories", render_categories),
     "rules": ("settings.tab_rules", render_rules),
+    "templates": ("settings.tab_templates", render_templates),
 }
 
 

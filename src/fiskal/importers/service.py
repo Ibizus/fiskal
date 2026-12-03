@@ -29,6 +29,7 @@ from fiskal.domain.enums import (
 from fiskal.importers.base import (
     ImportedTransaction,
     Importer,
+    ImporterError,
     ImportResult,
     ImportRevertError,
     ImportSummary,
@@ -101,6 +102,11 @@ def import_statement(
     matches exactly is skipped silently, and a movement whose date, amount and
     balance match but whose description differs is skipped with a warning.
     """
+    if account.is_cash:
+        raise ImporterError(
+            "cash accounts do not receive bank imports; use a manual entry instead"
+        )
+
     parsed = importer.parse(content)
     transactions = parsed.transactions
     file_hash = hashlib.sha256(content).hexdigest()

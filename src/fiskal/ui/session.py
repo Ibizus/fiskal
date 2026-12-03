@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fiskal.classification import seed_neutral_data
 from fiskal.db.session import build_session_factory, database_url_from_env
+from fiskal.entries import generate_missing_months
 
 
 @st.cache_resource
@@ -19,6 +20,7 @@ def _session_factory() -> sessionmaker[Session]:
     factory = build_session_factory(database_url_from_env())
     with factory() as session:
         seed_neutral_data(session)
+        generate_missing_months(session)
     return factory
 
 
