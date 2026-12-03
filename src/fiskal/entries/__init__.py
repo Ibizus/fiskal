@@ -7,6 +7,7 @@ never handled here (ADR 0007).
 
 from fiskal.entries.errors import EntriesError
 from fiskal.entries.manual_entries import (
+    ENTRY_TYPES,
     ManualEntrySpec,
     create_manual_entry,
     delete_manual_entry,
@@ -24,6 +25,7 @@ from fiskal.entries.recurring_templates import (
 )
 
 __all__ = [
+    "ENTRY_TYPES",
     "EntriesError",
     "ManualEntrySpec",
     "RecurringTemplateSpec",

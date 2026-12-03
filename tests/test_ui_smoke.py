@@ -1010,6 +1010,9 @@ def test_settings_creates_template(isolated_profile: Path) -> None:
     app.selectbox(key="settings_template_create_category").select_index(
         expense_position
     )
+    today = date.today()
+    start = date(today.year - 1, today.month, 1)
+    app.date_input(key="settings_template_create_start_month").set_value(start)
     app.button(key="settings_template_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -1020,11 +1023,69 @@ def test_settings_creates_template(isolated_profile: Path) -> None:
         assert template.amount_minor == _TEMPLATE_AMOUNT_MINOR
         assert template.day_of_month == _TEMPLATE_DAY
         assert template.is_active is True
+        generated = session.execute(
+            select(Transaction).where(Transaction.recurring_template_id == template.id)
+        ).scalars()
+        assert len(list(generated)) == _MONTHS_IN_YEAR + 1
+
+
+def test_opening_the_app_generates_once_per_browser_session(
+    isolated_profile: Path,
+) -> None:
+    """Missing months are generated when a browser session opens the app."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = Account(name="Cash", currency_code="EUR", is_cash=True)
+        session.add(account)
+        session.commit()
+        category = next(
+            item
+            for item in list_categories(session)
+            if item.kind == CategoryKind.EXPENSE.value
+        )
+        today = date.today()
+        template = RecurringTemplate(
+            account_id=account.id,
+            description="Sports classes",
+            amount_minor=_TEMPLATE_AMOUNT_MINOR,
+            transaction_type=TransactionType.EXPENSE.value,
+            category_id=category.id,
+            day_of_month=_TEMPLATE_DAY,
+            start_month=date(today.year - 1, today.month, 1),
+        )
+        session.add(template)
+        session.commit()
+        template_id = template.id
+
+    def _generated() -> list[Transaction]:
+        with factory() as session:
+            return list(
+                session.execute(
+                    select(Transaction).where(
+                        Transaction.recurring_template_id == template_id
+                    )
+                ).scalars()
+            )
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    rows = _generated()
+    assert len(rows) == _MONTHS_IN_YEAR + 1
+
+    with factory() as session:
+        session.delete(session.get(Transaction, rows[0].id))
+        session.commit()
+    app.run()
+    AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+
+    assert len(_generated()) == _MONTHS_IN_YEAR
 
 
 _MANUAL_AMOUNT_MINOR = -250
 _TEMPLATE_AMOUNT_MINOR = -3000
 _TEMPLATE_DAY = 5
+_MONTHS_IN_YEAR = 12
 
 
 def _category_position(profile: Path, kind: CategoryKind) -> int:

@@ -203,3 +203,93 @@ def test_is_fully_editable_distinguishes_manual(session: Session) -> None:
 
     assert is_fully_editable(manual) is True
     assert is_fully_editable(imported) is False
+
+
+@pytest.mark.parametrize(
+    ("transaction_type", "amount_minor", "kind", "key"),
+    [
+        (
+            TransactionType.EXPENSE,
+            1234,
+            CategoryKind.EXPENSE,
+            "entries.error.amount_must_be_negative",
+        ),
+        (
+            TransactionType.EXPENSE,
+            0,
+            CategoryKind.EXPENSE,
+            "entries.error.amount_must_be_negative",
+        ),
+        (
+            TransactionType.INCOME,
+            -1234,
+            CategoryKind.INCOME,
+            "entries.error.amount_must_be_positive",
+        ),
+        (
+            TransactionType.REFUND,
+            -1234,
+            CategoryKind.EXPENSE,
+            "entries.error.amount_must_be_positive",
+        ),
+    ],
+)
+def test_create_manual_entry_rejects_sign_mismatch(
+    session: Session,
+    transaction_type: TransactionType,
+    amount_minor: int,
+    kind: CategoryKind,
+    key: str,
+) -> None:
+    """The amount sign must match the type, like imported movements."""
+    account = _account(session)
+    category = _category(session, key=f"category.{kind.value}", kind=kind)
+
+    with pytest.raises(EntriesError) as exc:
+        create_manual_entry(
+            session,
+            _spec(
+                account,
+                category,
+                amount_minor=amount_minor,
+                transaction_type=transaction_type,
+            ),
+        )
+
+    assert exc.value.key == key
+    assert session.query(Transaction).count() == 0
+
+
+def test_savings_entry_accepts_either_sign(session: Session) -> None:
+    """Savings and investments may move money in either direction."""
+    account = _account(session)
+    category = _category(session)
+
+    for amount_minor in (-1000, 1000):
+        create_manual_entry(
+            session,
+            _spec(
+                account,
+                category,
+                amount_minor=amount_minor,
+                transaction_type=TransactionType.SAVINGS_INVESTMENT,
+            ),
+        )
+
+    assert session.query(Transaction).count() == 2  # noqa: PLR2004
+
+
+def test_update_manual_entry_rejects_sign_mismatch(session: Session) -> None:
+    """Editing cannot turn an expense positive."""
+    account = _account(session)
+    category = _category(session)
+    txn = create_manual_entry(session, _spec(account, category))
+
+    with pytest.raises(EntriesError) as exc:
+        update_manual_entry(
+            session, txn.id, _spec(account, category, amount_minor=1234)
+        )
+
+    assert exc.value.key == "entries.error.amount_must_be_negative"
+    session.refresh(txn)
+    assert txn.amount_minor == -1234  # noqa: PLR2004

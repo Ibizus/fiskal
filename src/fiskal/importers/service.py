@@ -154,7 +154,8 @@ def import_statement(
         new_transactions.append(txn)
         existing_identity_keys.add(txn.identity_key)
 
-    continuity_ok = _check_continuity(existing, transactions, warnings)
+    imported = [existing_txn for existing_txn in existing if not existing_txn.is_manual]
+    continuity_ok = _check_continuity(imported, transactions, warnings)
 
     first_transaction_date = (
         min(txn.operation_date for txn in transactions) if transactions else None

@@ -29,13 +29,11 @@ MAX_NOTE_LENGTH = 1000
 
 # Manual and template entries never pair two own accounts, so the neutral
 # transfer type is not offered on their forms.
-_ENTRY_TYPES = frozenset(
-    {
-        TransactionType.EXPENSE,
-        TransactionType.INCOME,
-        TransactionType.SAVINGS_INVESTMENT,
-        TransactionType.REFUND,
-    }
+ENTRY_TYPES = (
+    TransactionType.EXPENSE,
+    TransactionType.INCOME,
+    TransactionType.SAVINGS_INVESTMENT,
+    TransactionType.REFUND,
 )
 
 
@@ -81,20 +79,33 @@ def _coerce_type(transaction_type: TransactionType | str) -> TransactionType:
             result = TransactionType(transaction_type)
         except ValueError as exc:
             raise EntriesError("entries.error.invalid_type") from exc
-    if result not in _ENTRY_TYPES:
+    if result not in ENTRY_TYPES:
         raise EntriesError("entries.error.invalid_type")
     return result
 
 
-def _clean_description(description: str) -> str:
+def clean_description(description: str, max_length: int) -> str:
+    """Collapse whitespace and check the description is present and short enough."""
     cleaned = " ".join(description.split())
     if not cleaned:
         raise EntriesError("entries.error.description_required")
-    if len(cleaned) > MAX_DESCRIPTION_LENGTH:
-        raise EntriesError(
-            "entries.error.description_too_long", max=MAX_DESCRIPTION_LENGTH
-        )
+    if len(cleaned) > max_length:
+        raise EntriesError("entries.error.description_too_long", max=max_length)
     return cleaned
+
+
+def _check_amount_sign(type_enum: TransactionType, amount_minor: int) -> None:
+    """Refuse an amount whose sign contradicts its type.
+
+    Expenses are negative; income and refunds are positive, like imported
+    movements. Savings and investments may go either way.
+    """
+    if type_enum is TransactionType.EXPENSE and amount_minor >= 0:
+        raise EntriesError("entries.error.amount_must_be_negative")
+    if type_enum in (TransactionType.INCOME, TransactionType.REFUND) and (
+        amount_minor <= 0
+    ):
+        raise EntriesError("entries.error.amount_must_be_positive")
 
 
 def _clean_note(note: str | None) -> str | None:
@@ -118,11 +129,13 @@ def _active_account(session: Session, account_id: UUID) -> Account:
 def _check_classification(
     session: Session,
     transaction_type: TransactionType | str,
+    amount_minor: int,
     category_id: UUID,
     cost_center_id: UUID | None,
 ) -> TransactionType:
-    """Validate the classification fields and return the coerced type."""
+    """Validate the type, amount sign and classification; return the type."""
     type_enum = _coerce_type(transaction_type)
+    _check_amount_sign(type_enum, amount_minor)
     required_kind = (
         CategoryKind.INCOME
         if type_enum is TransactionType.INCOME
@@ -153,9 +166,13 @@ def create_manual_entry(session: Session, spec: ManualEntrySpec) -> Transaction:
     while typing it; it never enters the validation queue.
     """
     account = _active_account(session, spec.account_id)
-    description = _clean_description(spec.description)
+    description = clean_description(spec.description, MAX_DESCRIPTION_LENGTH)
     type_enum = _check_classification(
-        session, spec.transaction_type, spec.category_id, spec.cost_center_id
+        session,
+        spec.transaction_type,
+        spec.amount_minor,
+        spec.category_id,
+        spec.cost_center_id,
     )
     txn = Transaction(
         account_id=account.id,
@@ -196,9 +213,13 @@ def update_manual_entry(
     if not is_fully_editable(txn):
         raise EntriesError("entries.error.not_editable")
     account = _active_account(session, spec.account_id)
-    description = _clean_description(spec.description)
+    description = clean_description(spec.description, MAX_DESCRIPTION_LENGTH)
     type_enum = _check_classification(
-        session, spec.transaction_type, spec.category_id, spec.cost_center_id
+        session,
+        spec.transaction_type,
+        spec.amount_minor,
+        spec.category_id,
+        spec.cost_center_id,
     )
 
     txn.account_id = account.id

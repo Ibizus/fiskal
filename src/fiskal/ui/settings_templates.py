@@ -14,11 +14,12 @@ import streamlit as st
 from sqlalchemy.orm import Session
 
 from fiskal.db.models import Account, Category, CostCenter, RecurringTemplate
-from fiskal.domain.enums import TransactionType
 from fiskal.entries import (
+    ENTRY_TYPES,
     EntriesError,
     RecurringTemplateSpec,
     create_template,
+    generate_missing_months,
     list_templates,
     set_template_active,
     update_template,
@@ -40,12 +41,7 @@ from fiskal.ui.labels import (
 )
 from fiskal.ui.messages import flash
 
-_TYPES = [
-    TransactionType.EXPENSE.value,
-    TransactionType.INCOME.value,
-    TransactionType.SAVINGS_INVESTMENT.value,
-    TransactionType.REFUND.value,
-]
+_TYPES = [entry_type.value for entry_type in ENTRY_TYPES]
 
 
 def _index(options: list[object], value: object | None) -> int:
@@ -101,6 +97,7 @@ def _read_spec(
     amount_text = st.text_input(
         translate("transactions.amount"),
         value=format_optional_amount(template.amount_minor) if template else "",
+        help=translate("entries.amount_sign_help"),
         key=f"{prefix}_amount",
     )
     txn_type = st.selectbox(
@@ -209,6 +206,7 @@ def _render_create(
         return
     try:
         created = create_template(session, spec)
+        generate_missing_months(session, templates=[created])
     except EntriesError as exc:
         st.error(exc.message())
         return
@@ -262,10 +260,12 @@ def _render_item(
     try:
         if saved and spec is not None:
             update_template(session, template.id, spec)
+            generate_missing_months(session, templates=[template])
             flash("success", translate("settings.template_saved"))
             st.rerun()
         if toggled:
             set_template_active(session, template.id, active=not template.is_active)
+            generate_missing_months(session, templates=[template])
             flash("success", translate("settings.template_saved"))
             st.rerun()
     except EntriesError as exc:

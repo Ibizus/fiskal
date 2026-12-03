@@ -66,6 +66,14 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
 
+    op.create_table(
+        "recurring_template_months",
+        sa.Column("template_id", sa.Uuid(), nullable=False),
+        sa.Column("month", sa.Date(), nullable=False),
+        sa.ForeignKeyConstraint(["template_id"], ["recurring_templates.id"]),
+        sa.PrimaryKeyConstraint("template_id", "month"),
+    )
+
     with op.batch_alter_table("transactions", schema=None) as batch_op:
         batch_op.add_column(
             sa.Column("recurring_template_id", sa.Uuid(), nullable=True)
@@ -98,6 +106,13 @@ def downgrade() -> None:
                 "transactions."
             )
         if bind.exec_driver_sql(
+            "SELECT 1 FROM recurring_template_months LIMIT 1"
+        ).first():
+            raise RuntimeError(
+                "Downgrading would discard the record of generated template "
+                "months; it must be done on a database with no generated months."
+            )
+        if bind.exec_driver_sql(
             "SELECT 1 FROM recurring_templates LIMIT 1"
         ).first():
             raise RuntimeError(
@@ -119,6 +134,7 @@ def downgrade() -> None:
         )
         batch_op.drop_index("ix_transactions_recurring_template_id")
         batch_op.drop_column("recurring_template_id")
+    op.drop_table("recurring_template_months")
     op.drop_table("recurring_templates")
     with op.batch_alter_table("accounts", schema=None) as batch_op:
         batch_op.drop_column("is_cash")

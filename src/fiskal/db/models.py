@@ -248,6 +248,21 @@ class RecurringTemplate(Base):
     )
 
 
+class RecurringTemplateMonth(Base):
+    """A month a recurring template has already generated.
+
+    The record outlives the generated transaction, so a month whose entry the
+    owner edited to another date or deleted is never generated again.
+    """
+
+    __tablename__ = "recurring_template_months"
+
+    template_id: Mapped[UUID] = mapped_column(
+        ForeignKey("recurring_templates.id"), primary_key=True
+    )
+    month: Mapped[date] = mapped_column(Date, primary_key=True)
+
+
 class Rule(Base):
     """A configurable condition that assigns type, cost center and category.
 

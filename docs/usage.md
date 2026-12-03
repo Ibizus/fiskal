@@ -118,6 +118,11 @@ created validated and are fully editable; open **Edit or delete a manual
 entry** on the same page to change them, or tick the confirmation box and
 press **Delete entry** to remove one.
 
+The sign of the amount must match the type, the same way imported movements
+are signed: an expense is negative (-30.00), income and refunds are positive
+(30.00), and savings or investments may be either. The form shows this next to
+the amount field and refuses an entry or template whose sign does not match.
+
 *Worked example — a one-off cash purchase.* You buy a coffee for 2.50 EUR in
 cash. Create a cash account (say "Wallet"), then on the Transactions page
 choose account *Wallet*, the purchase date, description "Coffee", amount
@@ -134,23 +139,28 @@ category, cost center, day of the month, start month and an optional end
 month. Do not use a template for a movement that also appears in your bank
 statement, or it would be counted twice.
 
-When the app opens it catches up every missing month from the template's start
-month to the current month (or its end month), generating each month once on
-the configured day; a day such as 31 falls on the last day of shorter months.
-A start month in the past therefore creates all the past months at once.
-Editing a template changes only future months and never rewrites movements
-already generated; deactivating stops generation but keeps the history.
+Each time you open the app in your browser, and right after you create, edit
+or reactivate a template, it catches up every missing month from the template's
+start month to the current month (or its end month), generating each month
+once on the configured day; a day such as 31 falls on the last day of shorter
+months. A start month in the past therefore creates all the past months at
+once. Editing a template changes only future months and never rewrites
+movements already generated; deactivating stops generation but keeps the
+history, and reactivating catches up the months missed meanwhile.
 Generated movements are marked *Template* and are fully editable on the
-Transactions page.
+Transactions page. The app remembers every month a template has generated, so
+if you delete a generated movement (for example a class that was skipped) or
+move it to another date, that month is not created again.
 
 *Worked example — a monthly template with a past start month.* You pay 30 EUR
 in cash for sports classes on the 5th of each month, starting in January and
 still running. Create a cash account "Wallet" if you have none, then under
 Settings → Templates create a template: description "Sports classes", amount
 -30.00, type *Expense*, category *Entertainment* (or any expense category you
-prefer), day 5 and start month January. The next time the app opens it creates
-the January movement and every month after up to today, each on the 5th,
-marked *Template*.
+prefer), day 5 and start month January. As soon as you create it, the app
+creates the January movement and every month after up to today, each on the
+5th, marked *Template*; each later month is added when you open the app in
+that month.
 
 The profile database is created on first run under the OS-specific data
 location described in [profile-directory.md](profile-directory.md) (on Linux,

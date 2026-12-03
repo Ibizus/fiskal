@@ -167,6 +167,9 @@ Main tables (field names match the v1 schema):
   optional end month, active flag. Generated transactions are created already
   validated, behave like manual entries and point back to their template
   through `transactions.recurring_template_id`.
+- **recurring_template_months**: `template_id` + `month` composite key; one row
+  per month a template has generated, kept even if the generated transaction is
+  later edited or deleted.
 
 Cost center groups, categories and rules are data, not code. The repository
 ships a neutral default seed; a household's real configuration lives in its
@@ -317,11 +320,15 @@ Cross-cutting business rules:
   cash view.
 - **Recurring templates**: generated on the configured day each month, for
   example a meal-voucher income and its matching expense. Generation happens
-  when the app opens and catches up every missing month since the template's
-  start month, never creating the same month twice; the transaction date is the
-  configured day, clamped to the last day of shorter months. Editing a template
-  changes only future months; deactivating stops generation but keeps the
-  history.
+  once per browser session when the app opens, and right after a template is
+  created, edited or reactivated; it catches up every missing month since the
+  template's start month, never creating the same month twice. Generated months
+  are recorded in `recurring_template_months`, so a generated entry that is
+  deleted or moved to another date is never recreated. The transaction date is
+  the configured day, clamped to the last day of shorter months. Editing a
+  template changes only future months; deactivating stops generation but keeps
+  the history. Manual entries and templates must use the amount sign of their
+  type: expenses negative, income and refunds positive, savings either way.
 - **Recurring-charge detector**: groups by normalized counterparty and detects
   periodic charges with a stable amount. Defaults: at least 3 occurrences at a
   monthly or quarterly interval with amount within 10%, or at least 2 if annual.

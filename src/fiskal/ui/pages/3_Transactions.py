@@ -14,6 +14,7 @@ from fiskal.classification import ValidationError, return_to_queue
 from fiskal.db.models import Category, CostCenter, Transaction
 from fiskal.domain.enums import CategoryNature, TransactionStatus, TransactionType
 from fiskal.entries import (
+    ENTRY_TYPES,
     EntriesError,
     ManualEntrySpec,
     create_manual_entry,
@@ -56,13 +57,7 @@ _TYPE_OPTIONS = [
     TransactionType.INTERNAL_TRANSFER.value,
     TransactionType.REFUND.value,
 ]
-# Manual and template entries never pair two own accounts.
-_ENTRY_TYPES = [
-    TransactionType.EXPENSE.value,
-    TransactionType.INCOME.value,
-    TransactionType.SAVINGS_INVESTMENT.value,
-    TransactionType.REFUND.value,
-]
+_ENTRY_TYPES = [entry_type.value for entry_type in ENTRY_TYPES]
 # ``VALIDATED_BY_RULE`` is a filter value only: those rows have status validated
 # and carry the ``validated_by_rule`` marker.
 VALIDATED_BY_RULE = "validated_by_rule"
@@ -142,7 +137,9 @@ def _render_create_entry(session: Session) -> None:
                 translate("transactions.description"), key="new_entry_description"
             )
             amount_text = st.text_input(
-                translate("transactions.amount"), key="new_entry_amount"
+                translate("transactions.amount"),
+                help=translate("entries.amount_sign_help"),
+                key="new_entry_amount",
             )
             chosen_type = st.selectbox(
                 translate("transactions.type"),
@@ -240,6 +237,7 @@ def _render_entry_editor(session: Session, txn: Transaction) -> None:
         amount_text = st.text_input(
             translate("transactions.amount"),
             value=format_optional_amount(txn.amount_minor),
+            help=translate("entries.amount_sign_help"),
             key=f"{prefix}_amount",
         )
         chosen_type = st.selectbox(

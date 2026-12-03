@@ -19,12 +19,18 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from fiskal.db.models import Account, RecurringTemplate, Transaction
+from fiskal.db.models import (
+    Account,
+    RecurringTemplate,
+    RecurringTemplateMonth,
+    Transaction,
+)
 from fiskal.domain.enums import ClassificationOrigin, TransactionStatus
 from fiskal.entries.errors import EntriesError
 from fiskal.entries.manual_entries import (
     _active_account,
     _check_classification,
+    clean_description,
 )
 
 MAX_DESCRIPTION_LENGTH = 255
@@ -68,17 +74,6 @@ def _list_active_templates(session: Session) -> list[RecurringTemplate]:
     )
 
 
-def _clean_description(description: str) -> str:
-    cleaned = " ".join(description.split())
-    if not cleaned:
-        raise EntriesError("entries.error.description_required")
-    if len(cleaned) > MAX_DESCRIPTION_LENGTH:
-        raise EntriesError(
-            "entries.error.description_too_long", max=MAX_DESCRIPTION_LENGTH
-        )
-    return cleaned
-
-
 def _first_of_month(value: date) -> date:
     return date(value.year, value.month, 1)
 
@@ -86,9 +81,13 @@ def _first_of_month(value: date) -> date:
 def _validate_spec(session: Session, spec: RecurringTemplateSpec) -> dict[str, object]:
     """Validate a template spec and return the normalized field values."""
     account = _active_account(session, spec.account_id)
-    description = _clean_description(spec.description)
+    description = clean_description(spec.description, MAX_DESCRIPTION_LENGTH)
     type_enum = _check_classification(
-        session, spec.transaction_type, spec.category_id, spec.cost_center_id
+        session,
+        spec.transaction_type,
+        spec.amount_minor,
+        spec.category_id,
+        spec.cost_center_id,
     )
     if spec.day_of_month < MIN_DAY_OF_MONTH or spec.day_of_month > MAX_DAY_OF_MONTH:
         raise EntriesError("entries.error.day_invalid")
@@ -110,7 +109,7 @@ def _validate_spec(session: Session, spec: RecurringTemplateSpec) -> dict[str, o
 
 
 def create_template(session: Session, spec: RecurringTemplateSpec) -> RecurringTemplate:
-    """Create an active template. Generation catches up on the next app open."""
+    """Create an active template; the caller then generates its months."""
     template = RecurringTemplate(**_validate_spec(session, spec), is_active=True)
     session.add(template)
     session.commit()
@@ -164,13 +163,17 @@ def _day_in_month(year: int, month: int, day_of_month: int) -> int:
 
 
 def _generated_months(session: Session, template_id: UUID) -> set[tuple[int, int]]:
-    """Return the ``(year, month)`` pairs already generated for a template."""
-    dates = session.execute(
-        select(Transaction.operation_date).where(
-            Transaction.recurring_template_id == template_id
+    """Return the ``(year, month)`` pairs already generated for a template.
+
+    Read from the durable month record, not from the transactions, so editing
+    a generated entry's date or deleting it never makes its month look missing.
+    """
+    months = session.execute(
+        select(RecurringTemplateMonth.month).where(
+            RecurringTemplateMonth.template_id == template_id
         )
     ).scalars()
-    return {(value.year, value.month) for value in dates}
+    return {(value.year, value.month) for value in months}
 
 
 def _month_end(template: RecurringTemplate, today: date) -> date | None:
@@ -235,6 +238,9 @@ def _generate_for_template(
         session.add(
             _to_transaction(template, account, date(year, month, day), year, month)
         )
+        session.add(
+            RecurringTemplateMonth(template_id=template.id, month=date(year, month, 1))
+        )
         generated.add((year, month))
         created += 1
     return created
@@ -248,8 +254,10 @@ def generate_missing_months(
 ) -> int:
     """Generate missing months for active templates and return the count.
 
-    Called when the app opens. It is idempotent: months that already have a
-    generated transaction are never created twice. ``as_of`` pins "now" for
+    Called once per browser session when the app opens, and after a template
+    is created, edited or reactivated. It is idempotent: a month generated
+    once is never created again, even if its entry was later edited or
+    deleted. ``as_of`` pins "now" for
     tests; the default is today.
     """
     today = as_of or date.today()

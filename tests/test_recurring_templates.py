@@ -8,14 +8,17 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from fiskal.db.models import Transaction
+from fiskal.db.models import RecurringTemplateMonth, Transaction
 from fiskal.domain.enums import CategoryKind, TransactionStatus, TransactionType
 from fiskal.entries import (
     EntriesError,
+    ManualEntrySpec,
     RecurringTemplateSpec,
     create_template,
+    delete_manual_entry,
     generate_missing_months,
     set_template_active,
+    update_manual_entry,
     update_template,
 )
 from tests.support.factories import _account, _category
@@ -219,6 +222,108 @@ def test_template_validates_category_kind(session: Session) -> None:
     with pytest.raises(EntriesError) as exc:
         create_template(
             session,
-            _spec(account, expense, transaction_type=TransactionType.INCOME),
+            _spec(
+                account,
+                expense,
+                amount=5000,
+                transaction_type=TransactionType.INCOME,
+            ),
         )
     assert exc.value.key == "entries.error.category_kind_mismatch"
+
+
+def test_deleted_generated_entry_is_not_recreated(session: Session) -> None:
+    """A month whose generated entry was deleted stays deleted."""
+    account = _account(session)
+    category = _category(session)
+    create_template(session, _spec(account, category))
+    generate_missing_months(session, as_of=date(2023, 3, 31))
+    delete_manual_entry(session, _by_month(session)[(2023, 2)].id)
+
+    created = generate_missing_months(session, as_of=date(2023, 4, 30))
+
+    assert created == 1
+    assert set(_by_month(session)) == {(2023, 1), (2023, 3), (2023, 4)}
+
+
+def test_generated_entry_moved_to_another_month_is_not_recreated(
+    session: Session,
+) -> None:
+    """Editing a generated entry's date never regenerates its original month."""
+    account = _account(session)
+    category = _category(session)
+    create_template(session, _spec(account, category))
+    generate_missing_months(session, as_of=date(2023, 1, 31))
+    january = _by_month(session)[(2023, 1)]
+    update_manual_entry(
+        session,
+        january.id,
+        ManualEntrySpec(
+            account_id=account.id,
+            operation_date=date(2023, 2, 1),
+            description=january.original_description,
+            amount_minor=january.amount_minor,
+            transaction_type=january.transaction_type,
+            category_id=category.id,
+            cost_center_id=None,
+        ),
+    )
+
+    created = generate_missing_months(session, as_of=date(2023, 2, 28))
+
+    rows = session.execute(select(Transaction)).scalars().all()
+    assert created == 1
+    assert sorted(row.operation_date for row in rows) == [
+        date(2023, 2, 1),
+        date(2023, 2, 5),
+    ]
+    months = session.execute(select(RecurringTemplateMonth.month)).scalars().all()
+    assert sorted(months) == [date(2023, 1, 1), date(2023, 2, 1)]
+
+
+@pytest.mark.parametrize(
+    ("transaction_type", "amount", "kind", "key"),
+    [
+        (
+            TransactionType.EXPENSE,
+            3000,
+            CategoryKind.EXPENSE,
+            "entries.error.amount_must_be_negative",
+        ),
+        (
+            TransactionType.INCOME,
+            -3000,
+            CategoryKind.INCOME,
+            "entries.error.amount_must_be_positive",
+        ),
+    ],
+)
+def test_template_rejects_sign_mismatch(
+    session: Session,
+    transaction_type: TransactionType,
+    amount: int,
+    kind: CategoryKind,
+    key: str,
+) -> None:
+    """A template's amount sign must match its type, on create and on edit."""
+    account = _account(session)
+    category = _category(session, key=f"category.{kind.value}", kind=kind)
+
+    with pytest.raises(EntriesError) as exc:
+        create_template(
+            session,
+            _spec(account, category, amount=amount, transaction_type=transaction_type),
+        )
+    assert exc.value.key == key
+
+    template = create_template(
+        session,
+        _spec(account, category, amount=-amount, transaction_type=transaction_type),
+    )
+    with pytest.raises(EntriesError) as exc:
+        update_template(
+            session,
+            template.id,
+            _spec(account, category, amount=amount, transaction_type=transaction_type),
+        )
+    assert exc.value.key == key

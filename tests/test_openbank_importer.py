@@ -486,6 +486,50 @@ def test_gap_between_files_is_warning(
     assert any("gap" in warning for warning in result.summary.warnings)
 
 
+def test_later_manual_entry_does_not_hide_a_gap(
+    session, account, default_options, tmp_path
+) -> None:
+    """A manual entry dated after the loaded history never masks a gap."""
+    path_a = tmp_path / "a.xls"
+    write_statement(default_options, path_a)
+    import_statement(session, OpenbankImporter(), account, "a.xls", path_a.read_bytes())
+    movements_a = generate_movements(default_options)
+    final_balance = movements_a[0].balance_minor
+    newest_date = movements_a[0].operation_date
+    session.add(
+        Transaction(
+            account_id=account.id,
+            operation_date=newest_date + timedelta(days=30),
+            value_date=newest_date + timedelta(days=30),
+            original_description="Manual entry",
+            normalized_description="manual entry",
+            amount_minor=-100,
+            balance_minor=None,
+            currency_code="EUR",
+            transaction_type="expense",
+            origin="manual",
+            status=TransactionStatus.PENDING.value,
+            is_manual=True,
+            identity_key=f"manual:{uuid4()}",
+        )
+    )
+    session.commit()
+
+    options_b = replace(
+        default_options,
+        start_date=newest_date + timedelta(days=5),
+        opening_balance_minor=final_balance + 12_345,
+        seed=99,
+    )
+    path_b = tmp_path / "b.xls"
+    write_statement(options_b, path_b)
+    result = import_statement(
+        session, OpenbankImporter(), account, "b.xls", path_b.read_bytes()
+    )
+
+    assert any("gap" in warning for warning in result.summary.warnings)
+
+
 def test_same_day_movements_do_not_fake_a_gap(
     session, account, default_options, tmp_path
 ) -> None:

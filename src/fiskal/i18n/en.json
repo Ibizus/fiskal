@@ -307,5 +307,8 @@
   "entries.error.amount_invalid": "Enter a valid amount.",
   "entries.error.day_invalid": "The day of the month must be between 1 and 31.",
   "entries.error.end_month_before_start": "The end month must not be before the start month.",
-  "entries.error.template_not_found": "The template does not exist."
+  "entries.error.template_not_found": "The template does not exist.",
+  "entries.error.amount_must_be_negative": "An expense must have a negative amount, for example -30.00.",
+  "entries.error.amount_must_be_positive": "Income and refunds must have a positive amount, for example 30.00.",
+  "entries.amount_sign_help": "Expenses are negative (-30.00). Income and refunds are positive (30.00). Savings and investments may be either."
 }
