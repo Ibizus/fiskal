@@ -912,16 +912,68 @@ def test_transactions_page_filters_by_catalog(isolated_profile: Path) -> None:
     assert app.dataframe[0].value["Description"].tolist() == ["rent a"]
 
     app.selectbox(key="transactions_nature").select(None).run()
-    category_box = app.selectbox(key="transactions_category")
-    category_box.select_index(list(category_box.options).index("Home food")).run()
+    category_box = app.multiselect(key="transactions_category")
+    category_box.select("Home food").run()
     assert app.dataframe[0].value["Description"].tolist() == ["food b"]
 
-    app.selectbox(key="transactions_category").select_index(0).run()
-    center_box = app.selectbox(key="transactions_cost_center")
-    center_box.select_index(list(center_box.options).index("Home")).run()
+    app.multiselect(key="transactions_category").set_value([]).run()
+    center_box = app.multiselect(key="transactions_cost_center")
+    center_box.select("Home").run()
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert len(app.dataframe[0].value) == EXPECTED_HOME_ROWS
     assert "Household costs" in [c.value for c in app.caption]
+
+
+def test_transactions_page_has_date_and_income_source_controls(
+    isolated_profile: Path,
+) -> None:
+    """The page exposes the date-range shortcut and income source filters."""
+    _seed_pending(isolated_profile, [-1000])
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    shortcut = app.selectbox(key="transactions_date_shortcut")
+    assert shortcut.value is None
+    assert list(shortcut.options) == [
+        "All dates",
+        "Custom range",
+        "This month",
+        "Last month",
+        "This year",
+        "Last year",
+    ]
+    income = app.selectbox(key="transactions_income_source")
+    assert income.value is None
+    assert list(income.options) == [
+        "All income sources",
+        "Work",
+        "Benefit",
+        "Rental",
+        "Other",
+    ]
+
+
+def test_transactions_page_shows_totals(isolated_profile: Path) -> None:
+    """The page shows totals for the whole filtered set above the table."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = _account(session)
+        _transaction(session, account=account, amount_minor=-1000, description="a")
+        _transaction(session, account=account, amount_minor=-2000, description="b")
+        _transaction(session, account=account, amount_minor=5000, description="c")
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    metrics = {m.label: m.value for m in app.metric}
+    assert metrics == {
+        "Movements": "3",
+        "Income": "50.00 EUR",
+        "Expenses": "-30.00 EUR",
+        "Balance": "20.00 EUR",
+    }
 
 
 def test_transactions_creates_manual_entry(isolated_profile: Path) -> None:

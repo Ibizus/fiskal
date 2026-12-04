@@ -7,12 +7,19 @@ deletion for manual and template-generated rows only.
 
 from __future__ import annotations
 
+from datetime import date
+
 import streamlit as st
 from sqlalchemy.orm import Session
 
 from fiskal.classification import ValidationError, return_to_queue
 from fiskal.db.models import Category, CostCenter, Transaction
-from fiskal.domain.enums import CategoryNature, TransactionStatus, TransactionType
+from fiskal.domain.enums import (
+    CategoryNature,
+    IncomeSource,
+    TransactionStatus,
+    TransactionType,
+)
 from fiskal.entries import (
     ENTRY_TYPES,
     EntriesError,
@@ -23,7 +30,13 @@ from fiskal.entries import (
     update_manual_entry,
 )
 from fiskal.i18n import translate
-from fiskal.reports.helpers import TransactionFilter, list_transactions
+from fiskal.reports.helpers import (
+    DATE_SHORTCUTS,
+    TransactionFilter,
+    date_range_shortcut,
+    list_transactions,
+    transaction_totals,
+)
 from fiskal.services import (
     list_accounts,
     list_categories,
@@ -68,6 +81,8 @@ _STATUS_OPTIONS = [
     VALIDATED_BY_RULE,
 ]
 _NATURE_OPTIONS = [None, CategoryNature.FIXED.value, CategoryNature.VARIABLE.value]
+_INCOME_SOURCE_OPTIONS = [None, *(source.value for source in IncomeSource)]
+_DATE_SHORTCUT_OPTIONS = [None, "custom", *DATE_SHORTCUTS]
 LIST_LIMIT = 500
 
 
@@ -89,6 +104,20 @@ def _nature_option_label(value: str | None) -> str:
     if value is None:
         return translate("transactions.all_natures")
     return translate(f"transactions.nature.{value}")
+
+
+def _income_source_option_label(value: str | None) -> str:
+    if value is None:
+        return translate("transactions.all_income_sources")
+    return translate(f"settings.source.{value}")
+
+
+def _date_shortcut_label(value: str | None) -> str:
+    if value is None:
+        return translate("transactions.date_shortcut.all")
+    if value == "custom":
+        return translate("transactions.date_shortcut.custom")
+    return translate(f"transactions.date_shortcut.{value}")
 
 
 def _index(options: list[object], value: object | None) -> int:
@@ -344,29 +373,21 @@ def _render_entries(session: Session) -> None:
 
 def _render_catalog_filters(
     session: Session,
-) -> tuple[Category | None, CostCenter | None, str | None]:
+) -> tuple[list[Category], list[CostCenter], str | None]:
     """Draw the category, cost center and fixed/variable filters."""
-    category = st.selectbox(
+    categories = st.multiselect(
         translate("transactions.category"),
-        [None, *list_categories(session, active_only=False)],
-        format_func=lambda value: (
-            translate("transactions.all_categories")
-            if value is None
-            else category_label(value)
-        ),
+        list_categories(session, active_only=False),
+        format_func=category_label,
         key="transactions_category",
     )
-    cost_center = st.selectbox(
+    cost_centers = st.multiselect(
         translate("transactions.cost_center"),
-        [None, *list_cost_centers(session, active_only=False)],
-        format_func=lambda value: (
-            translate("transactions.all_cost_centers")
-            if value is None
-            else cost_center_label(value)
-        ),
+        list_cost_centers(session, active_only=False),
+        format_func=cost_center_label,
         key="transactions_cost_center",
     )
-    for chosen in (category, cost_center):
+    for chosen in (*categories, *cost_centers):
         shown = description_text(chosen)
         if shown:
             st.caption(shown)
@@ -376,7 +397,7 @@ def _render_catalog_filters(
         format_func=_nature_option_label,
         key="transactions_nature",
     )
-    return category, cost_center, nature
+    return categories, cost_centers, nature
 
 
 def _row_status_label(txn: Transaction) -> str:
@@ -424,18 +445,62 @@ def _render_send_back(session: Session, transactions: list[Transaction]) -> None
         st.rerun()
 
 
+def _render_date_range() -> tuple[date | None, date | None]:
+    """Draw the operation-date range with its shortcuts."""
+    shortcut = st.selectbox(
+        translate("transactions.date_shortcut"),
+        _DATE_SHORTCUT_OPTIONS,
+        format_func=_date_shortcut_label,
+        key="transactions_date_shortcut",
+    )
+    if shortcut == "custom":
+        from_date = st.date_input(
+            translate("transactions.date_from"),
+            value=None,
+            key="transactions_date_from",
+        )
+        to_date = st.date_input(
+            translate("transactions.date_to"),
+            value=None,
+            key="transactions_date_to",
+        )
+        return from_date, to_date
+    if shortcut in DATE_SHORTCUTS:
+        return date_range_shortcut(shortcut, date.today())
+    return None, None
+
+
+def _render_totals(
+    session: Session, filters: TransactionFilter, currency_code: str
+) -> None:
+    """Show the totals for the whole filtered set, above the table."""
+    totals = transaction_totals(session, filters)
+    columns = st.columns(4)
+    columns[0].metric(translate("transactions.total_movements"), str(totals.count))
+    columns[1].metric(
+        translate("transactions.total_income"),
+        format_minor(totals.income_minor, currency_code),
+    )
+    columns[2].metric(
+        translate("transactions.total_expenses"),
+        format_minor(totals.expense_minor, currency_code),
+    )
+    columns[3].metric(
+        translate("transactions.total_balance"),
+        format_minor(totals.balance_minor, currency_code),
+    )
+
+
 def _render_table(session: Session) -> None:
     accounts = list_accounts(session, active_only=False)
     if not accounts:
         st.info(translate("transactions.empty"))
         return
 
-    account = st.selectbox(
+    selected_accounts = st.multiselect(
         translate("transactions.account"),
-        [None, *accounts],
-        format_func=lambda value: (
-            translate("transactions.all_accounts") if value is None else value.name
-        ),
+        accounts,
+        format_func=lambda value: value.name,
         key="transactions_account",
     )
     chosen_type = st.selectbox(
@@ -450,20 +515,31 @@ def _render_table(session: Session) -> None:
         format_func=_status_option_label,
         key="transactions_status",
     )
-    category, cost_center, nature = _render_catalog_filters(session)
+    categories, cost_centers, nature = _render_catalog_filters(session)
+    income_source = st.selectbox(
+        translate("transactions.income_source"),
+        _INCOME_SOURCE_OPTIONS,
+        format_func=_income_source_option_label,
+        key="transactions_income_source",
+    )
+    from_date, to_date = _render_date_range()
     query = st.text_input(translate("transactions.search"), key="transactions_query")
 
     by_rule = chosen_status == VALIDATED_BY_RULE
     filters = TransactionFilter(
-        account_id=account.id if account is not None else None,
+        account_ids=tuple(item.id for item in selected_accounts),
         transaction_type=chosen_type,
         status=TransactionStatus.VALIDATED.value if by_rule else chosen_status,
         validated_by_rule=True if by_rule else None,
         query=query or None,
-        category_id=category.id if category is not None else None,
-        cost_center_id=cost_center.id if cost_center is not None else None,
+        category_ids=tuple(item.id for item in categories),
+        cost_center_ids=tuple(item.id for item in cost_centers),
         nature=nature,
+        income_source=income_source,
+        operation_date_from=from_date,
+        operation_date_to=to_date,
     )
+    _render_totals(session, filters, accounts[0].currency_code)
     transactions = list_transactions(session, filters, limit=LIST_LIMIT)
     if not transactions:
         st.info(translate("transactions.empty"))
