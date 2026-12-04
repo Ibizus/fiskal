@@ -41,8 +41,7 @@ keep transactions, and report by category and cost center.
    filtered result. Cost centers and categories have an optional description
    editable in Settings.
    Follow-ups: CSV export, applying the same filters to the reports once they
-   exist, saved filters, cost center groups, ownership percentages,
-   per-language names for items the owner creates, subcategories,
+   exist, per-language names for items the owner creates, subcategories,
    variable-amount templates, automatic duplicate detection between templates
    and bank movements, the full transaction editor for imported rows, month
    close and reports.
