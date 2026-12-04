@@ -107,12 +107,12 @@ def test_rename_cost_center_keeps_seed_key(session: Session) -> None:
 def test_rename_to_own_name_is_allowed_and_restores_key(session: Session) -> None:
     """Typing the seed name again clears the custom name."""
     seed_neutral_data(session)
-    work = session.query(CostCenter).filter_by(name_key="costcenter.work").one()
-    rename_cost_center(session, work.id, "Office")
+    personal = session.query(CostCenter).filter_by(name_key="costcenter.personal").one()
+    rename_cost_center(session, personal.id, "Mine")
 
-    rename_cost_center(session, work.id, "Work")
+    rename_cost_center(session, personal.id, "Personal")
 
-    assert work.custom_name is None
+    assert personal.custom_name is None
 
 
 def test_rename_unknown_cost_center_fails(session: Session) -> None:

@@ -99,11 +99,28 @@ commits.
 ## Data model
 
 Each transaction carries three independent labels: **type** (its effect),
-**cost center** (who or what it belongs to) and **category** (what it is).
-Fixed or variable derives from the category and is never labeled by hand.
-A cost center is a set of transactions analysed as a whole; a category is a
-type of transaction. Both carry an optional free-text `description` the owner
-edits in Settings. Default items resolve their description through the
+**cost center** (who or what it belongs to) and **category** (what type of
+movement it is). A cost center answers "who or what does this belong to?" —
+the household, each rented flat, a business, a car. A category answers "what
+type of movement is it?" — rent, electricity, groceries.
+
+Every transaction has exactly one cost center and exactly one category. There
+are no splits across several cost centers: a mixed purchase goes whole to the
+main cost center. Fixed or variable belongs only to the category and cannot be
+overridden per cost center; if the same type of spending must be fixed in one
+place and variable in another, the owner creates two categories. Categories are
+shared by all cost centers, and the cross of both gives the analysis, for
+example *Household* with *Electricity*. The neutral seed ships only the
+*Personal* and *Household* cost centers and no *Work* cost center; every other
+one is created by the owner.
+
+Ownership percentages per cost center and cost center groups were discarded:
+the owner's accounts already hold the full amounts, and grouping or personal
+tax-style views come from the Transactions filters (for example, all income
+from rentals in a given year). Neither is planned.
+
+Both cost centers and categories carry an optional free-text `description` the
+owner edits in Settings. Default items resolve their description through the
 translation catalog while the row has none of its own; an owner-written
 description takes precedence. Names and descriptions the owner writes are not
 translated.
@@ -151,8 +168,10 @@ Main tables (field names match the v1 schema):
   transaction a user rule validated automatically; see the classification
   pipeline), optional `recurring_template_id` (the template that generated a
   manual-like entry).
-- **cost_centers**: id, `name_key`, optional `custom_name`, optional `description`, `group_label`,
-  `is_active`, `attributes`.
+- **cost_centers**: id, `name_key`, optional `custom_name`, optional
+  `description`, `is_active`, `attributes`. A legacy nullable `group_label`
+  column stays in the v1 schema for compatibility; cost center groups are not
+  a feature and are not planned.
 - **categories**: id, `name_key`, optional `custom_name`, optional `description`, `kind` (income or
   expense), `nature` (fixed / variable), optional `income_source` (work /
   benefit / rental / other; only meaningful for income categories),
@@ -171,7 +190,7 @@ Main tables (field names match the v1 schema):
   per month a template has generated, kept even if the generated transaction is
   later edited or deleted.
 
-Cost center groups, categories and rules are data, not code. The repository
+Cost centers, categories and rules are data, not code. The repository
 ships a neutral default seed; a household's real configuration lives in its
 local profile. All display text is a translation key.
 

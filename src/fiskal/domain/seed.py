@@ -30,10 +30,11 @@ class Category:
 
 @dataclass(frozen=True)
 class CostCenter:
-    """A cost-center grouping.
+    """A cost center: who or what a movement belongs to.
 
     Attributes:
-        key: Translation key used to look up the display name.
+        key: Translation key used to look up the display name and, with a
+            ``.help`` suffix, its default description.
     """
 
     key: str
@@ -87,7 +88,6 @@ DEFAULT_CATEGORIES: Final[tuple[Category, ...]] = (
 DEFAULT_COST_CENTERS: Final[tuple[CostCenter, ...]] = (
     CostCenter("costcenter.personal"),
     CostCenter("costcenter.household"),
-    CostCenter("costcenter.work"),
 )
 
 # The seed rules are deliberately tiny and generic: no merchants, no bank- or
