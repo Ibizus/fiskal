@@ -195,7 +195,7 @@ def test_cost_center_requires_a_name() -> None:
         session.commit()
 
     session.rollback()
-    _make_cost_center(session, name_key="costcenter.work")
+    _make_cost_center(session, name_key="costcenter.car")
     session.add(CostCenter(custom_name="Custom"))
     session.commit()
     session.close()

@@ -11,7 +11,7 @@ from fiskal.classification import (
     seed_neutral_data,
     update_rule,
 )
-from fiskal.db.models import Category, Rule
+from fiskal.db.models import Category, CostCenter, Rule
 from fiskal.domain.enums import (
     CategoryKind,
     ClassificationOrigin,
@@ -21,7 +21,16 @@ from fiskal.domain.enums import (
 from fiskal.domain.seed import DEFAULT_CATEGORIES, DEFAULT_COST_CENTERS, DEFAULT_RULES
 from fiskal.i18n import translate
 from fiskal.reports.income import total_income
-from tests.support.factories import _account, _category, _rule, _transaction
+from fiskal.ui.labels import cost_center_label, description_text
+from tests.support.factories import (
+    _account,
+    _category,
+    _cost_center,
+    _rule,
+    _transaction,
+)
+
+SEED_COST_CENTER_KEYS = {"costcenter.personal", "costcenter.household"}
 
 
 def test_seed_neutral_data_is_idempotent(session: Session) -> None:
@@ -51,6 +60,68 @@ def test_seed_does_not_resurrect_deleted_seed_rule(session: Session) -> None:
     assert result.rules_created == 0
     assert session.query(Rule).filter_by(pattern="salary").count() == 0
     assert session.query(Rule).count() == len(DEFAULT_RULES) - 1
+
+
+def test_seed_ships_only_personal_and_household_cost_centers(
+    session: Session,
+) -> None:
+    """The neutral seed ships two described cost centers and no Work one."""
+    result = seed_neutral_data(session)
+
+    assert result.cost_centers_created == len(SEED_COST_CENTER_KEYS)
+    seeded = session.query(CostCenter).order_by(CostCenter.name_key).all()
+    assert {cost_center.name_key for cost_center in seeded} == SEED_COST_CENTER_KEYS
+    assert session.query(CostCenter).filter_by(name_key="costcenter.work").count() == 0
+    for cost_center in seeded:
+        assert cost_center.is_active
+        assert description_text(cost_center)
+
+
+def test_seed_keeps_a_work_cost_center_already_stored(session: Session) -> None:
+    """An existing profile keeps its Work cost center and its movements."""
+    seed_neutral_data(session)
+    legacy = _cost_center(session, key="costcenter.work")
+    account = _account(session)
+    txn = _transaction(session, account=account, cost_center=legacy)
+
+    result = seed_neutral_data(session)
+
+    assert result.cost_centers_created == 0
+    session.refresh(legacy)
+    session.refresh(txn)
+    assert legacy.name_key == "costcenter.work"
+    assert legacy.is_active
+    assert txn.cost_center_id == legacy.id
+    assert cost_center_label(legacy) == "Work"
+    assert description_text(legacy) == translate("costcenter.work.help")
+    assert description_text(legacy)
+
+
+def test_seed_does_not_recreate_a_removed_work_cost_center(session: Session) -> None:
+    """Deleting a stored Work cost center never brings it back on a re-run."""
+    seed_neutral_data(session)
+    legacy = _cost_center(session, key="costcenter.work")
+    session.delete(legacy)
+    session.commit()
+
+    result = seed_neutral_data(session)
+
+    assert result.cost_centers_created == 0
+    assert session.query(CostCenter).filter_by(name_key="costcenter.work").count() == 0
+
+
+def test_seed_cost_centers_have_clear_descriptions(session: Session) -> None:
+    """Personal and Household describe what belongs in each one."""
+    seed_neutral_data(session)
+
+    assert translate("costcenter.personal.help", "en") == (
+        "Movements that belong to one person: their own spending and income."
+    )
+    assert translate("costcenter.household.help", "en") == (
+        "Movements shared by everyone at home: rent or mortgage, bills and groceries."
+    )
+    assert translate("costcenter.personal.help", "es") != "costcenter.personal.help"
+    assert translate("costcenter.household.help", "es") != "costcenter.household.help"
 
 
 def test_seed_does_not_duplicate_edited_seed_rule(session: Session) -> None:

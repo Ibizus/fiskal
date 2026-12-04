@@ -38,13 +38,25 @@ _Avoid_: User, member.
 ## Classification
 
 **Cost center**:
-The answer to "who or what does this belong to?", such as a property, vehicle,
-person or group.
-_Avoid_: Budget, envelope, project.
+The answer to "who or what does this belong to?", such as the household, each
+rented flat, a car or a business. Every transaction has exactly one cost center
+and is never split across several; a mixed purchase goes whole to the main cost
+center. The neutral seed ships only *Personal* and *Household*, and the owner
+creates any other one. There are no cost center groups and no ownership
+percentage per cost center, and none are planned: the owner's accounts already
+hold the full amounts, and grouping or personal tax-style views come from the
+Transactions filters.
+_Avoid_: Budget, envelope, project, group, share.
 
 **Category**:
-The answer to "what is this?", such as groceries, utilities or salary.
-_Avoid_: Tag, label.
+The answer to "what type of movement is it?", such as rent, electricity or
+groceries. Every transaction has exactly one category, and categories are
+shared by all cost centers. Fixed or variable belongs only to the category and
+cannot be overridden per cost center; if the same type of spending must be
+fixed in one place and variable in another, the owner creates two categories.
+The cross of cost center and category gives the analysis, for example
+*Household* with *Electricity*.
+_Avoid_: Tag, label, subcategory.
 
 **Income source**:
 An optional attribute on an income category: work, benefit, rental or other.

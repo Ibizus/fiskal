@@ -611,7 +611,10 @@ def test_settings_page_renders_seed_items_with_help(isolated_profile: Path) -> N
     assert section.value == "cost_centers"
     assert list(section.options) == ["Cost centers", "Categories", "Rules", "Templates"]
     captions = [caption.value for caption in app.caption]
-    assert "Spending shared by the whole household." in captions
+    assert (
+        "Movements shared by everyone at home: rent or mortgage, bills and groceries."
+        in captions
+    )
     _open_section(app, "categories")
     captions = [caption.value for caption in app.caption]
     assert "Groceries, restaurants and takeaway." in captions
@@ -647,6 +650,34 @@ def test_settings_creates_and_deactivates_cost_center(isolated_profile: Path) ->
     with factory() as session:
         assert session.get(CostCenter, created.id).is_active
     assert key
+
+
+def test_settings_shows_help_for_cost_centers_and_categories(
+    isolated_profile: Path,
+) -> None:
+    """Each catalog list explains its concept and points to the user guide."""
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    cost_center_help = next(
+        caption.value
+        for caption in app.caption
+        if caption.value.startswith("A cost center answers")
+    )
+    assert "who or what does this belong to?" in cost_center_help
+    assert "docs/usage.md" in cost_center_help
+    assert "Cost centers and categories" in cost_center_help
+    assert not any(expander.label.startswith("Work") for expander in app.expander)
+
+    _open_section(app, "categories")
+    category_help = next(
+        caption.value
+        for caption in app.caption
+        if caption.value.startswith("A category answers")
+    )
+    assert "what type of movement is it?" in category_help
+    assert "docs/usage.md" in category_help
+    assert "Cost centers and categories" in category_help
 
 
 def test_settings_rejects_duplicate_cost_center(isolated_profile: Path) -> None:

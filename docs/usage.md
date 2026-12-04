@@ -92,20 +92,96 @@ The working pages:
   and Spanish and remembers the choice in the profile database (never in the
   repository). Without a saved choice the interface is in English.
 
-*Worked example — all rental income in a given year.* To answer "everything
-earned from rentals in 2024", open **Transactions**, set **Period** to
-*Custom range* with **From** 2024-01-01 and **To** 2024-12-31 (or use the
-*This year* / *Last year* shortcut when the year you want is the current or
-previous one), and set **Income source** to *Rental*. Leave the account,
-category, cost center and other filters empty. The totals above the table then
-show the movements and the rental income for the whole year, even when you
-created more than one rental category and even when the table shows only the
-most recent 500 movements.
+Until you create a cost center of your own, the Validate page shows a notice
+with a link to Settings. There is no onboarding wizard.
 
-Until you create your own cost center, the Validate page shows a notice with a
-link to Settings. There is no onboarding wizard.
+## Cost centers and categories
+
+Two labels classify every movement, and they answer different questions:
+
+- A **cost center** answers *who or what does this belong to?* For example the
+  household, each rented flat, a business, a car.
+- A **category** answers *what type of movement is it?* For example rent,
+  electricity, groceries.
+
+Every movement has exactly one cost center and exactly one category. There are
+no splits across several cost centers: a mixed purchase goes whole to the main
+cost center. Fixed or variable belongs only to the category and cannot be
+overridden per cost center; if the same type of spending must be fixed in one
+place and variable in another, create two categories. Categories are shared by
+all cost centers, and the cross of both gives the analysis, for example
+*Household* with *Electricity*.
+
+The neutral seed ships only two cost centers, **Personal** and **Household**,
+each with a description. Create every other one you need (a rented flat, a car,
+a business) under **Settings → Cost centers**. The seed no longer ships a Work
+cost center; a Work cost center you already stored in your profile is kept.
+
+There are no cost center groups and no ownership percentage per cost center,
+and none are planned: your accounts already hold the full amounts. To group
+movements, or to get a personal tax-style view, filter the **Transactions**
+page instead, as in *Answering common questions with filters* below.
+
+### Worked examples
+
+**Personal spending.** You pay 60.00 by card for a dental appointment. Set cost
+center *Personal* and category *Healthcare*. The movement belongs to one person
+and is a healthcare expense. The analysis *Personal* with *Healthcare* shows
+all such spending for that person.
+
+**Household.** An electricity direct debit of 85.00 arrives on the joint
+account. Set cost center *Household* and category *Utilities*. The groceries are
+the same: cost center *Household*, category *Food*. The analysis *Household*
+with *Utilities* answers "what does the household spend on electricity?"
+without mixing it with the electricity of a rented flat.
+
+**A rented flat.** You rent out a flat, so you create a cost center for it
+under **Settings → Cost centers**, for example *Flat A*. Everything about that
+flat uses it:
+
+- the monthly rent you receive is cost center *Flat A*, category *Rental
+  income* (its income source is *Rental*);
+- community fees, repairs, insurance and property tax are cost center
+  *Flat A*, category *Rental expenses*;
+- a single purchase that mixes a new fridge for the flat with your own
+  groceries goes whole to *Flat A*, the main cost center, because a movement is
+  never split.
+
+*Flat A* with *Rental income* shows what the flat earned, and *Flat A* with
+*Rental expenses* shows what it cost. To see all flats together, filter the
+Transactions page by income source or by several cost centers instead of
+creating a group.
+
+Cash movements you type by hand and the monthly movements a recurring template
+generates also need one cost center and one category each. See *Manual entries,
+recurring templates and the cash account* below.
+
+### Answering common questions with filters
+
+The **Transactions** filters answer the questions that a cost center alone does
+not. Inside one filter, several values combine as OR; different filters combine
+as AND.
+
+*All rental income in a given year.* Open **Transactions**, set **Period** to
+*Custom range* with **From** 2024-01-01 and **To** 2024-12-31 (or use *This
+year* / *Last year* when the year you want is the current or previous one), and
+set **Income source** to *Rental*. Leave **Account**, **Type**, **Status**,
+**Category**, **Cost center**, **Fixed or variable** and **Search** empty. The
+totals above the table show the income for the whole year, even when you
+created more than one rental category and when the table shows only the most
+recent 500 movements.
+
+*Everything about one rented flat this year.* Open **Transactions**, set
+**Cost center** to *Flat A* (you can pick several cost centers at once) and
+**Period** to *This year*. The totals show the movements, income, expenses and
+balance of the flat for the period.
 
 ## Manual entries, recurring templates and the cash account
+
+Cash accounts, manual entries and recurring templates are three different
+things. Each is explained once below, and each movement they produce follows
+the same rule as any imported movement: exactly one cost center and one
+category (see *Cost centers and categories* above).
 
 ### The cash account
 
@@ -143,8 +219,8 @@ the amount field and refuses an entry or template whose sign does not match.
 *Worked example — a one-off cash purchase.* You buy a coffee for 2.50 EUR in
 cash. Create a cash account (say "Wallet"), then on the Transactions page
 choose account *Wallet*, the purchase date, description "Coffee", amount
--2.50, type *Expense* and category *Food*. The entry appears in the
-Transactions table marked *Manual*.
+-2.50, type *Expense*, category *Food* and cost center *Personal*. The entry
+appears in the Transactions table marked *Manual*.
 
 ### Recurring templates
 
@@ -174,7 +250,8 @@ in cash for sports classes on the 5th of each month, starting in January and
 still running. Create a cash account "Wallet" if you have none, then under
 Settings → Templates create a template: description "Sports classes", amount
 -30.00, type *Expense*, category *Entertainment* (or any expense category you
-prefer), day 5 and start month January. As soon as you create it, the app
+prefer), cost center *Personal*, day 5 and start month January. As soon as you
+create it, the app
 creates the January movement and every month after up to today, each on the
 5th, marked *Template*; each later month is added when you open the app in
 that month.
@@ -353,13 +430,17 @@ holder.
 ### Neutral seed data
 
 The repository ships neutral default categories, cost centers and a tiny set of
-seed rules (all non-personal and merchant-independent). The seed includes a
+seed rules (all non-personal and merchant-independent). The seed ships exactly
+two cost centers, *Personal* and *Household*, with a description each; every
+other cost center is yours to create. The seed includes a
 variable *Rental expenses* expense category; profiles created earlier gain it
 the next time the application starts, without any other change. The single income
 category is split into work, benefit, rental and other income categories, each
 with its income source, so the neutral seed already distinguishes labor income,
 rental income and other inflows. Categories and cost centers are installed idempotently by key and never
-overwrite user-customised names. Rule seeding is a first-run action: seed rules
+overwrite user-customised names or delete a stored row: a cost center you already
+have, including an old *Work* one, stays as it is and is never re-created after
+you remove it. Rule seeding is a first-run action: seed rules
 are installed only while the profile has no rules at all, so a deleted or
 edited seed rule never comes back on a later run. Restoring the default rules
 would be a separate, explicit feature:
