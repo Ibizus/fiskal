@@ -28,14 +28,19 @@ keep transactions, and report by category and cost center.
    a group in one block, optionally creating a rule, with undo. Follow-up: a
    full transaction editor.
    Settings page: cost centers, categories, rules and the interface language
-   are configurable from the interface. Follow-ups: recurring templates
-   management, detector thresholds, accounts editing.
+   are configurable from the interface. Follow-ups: detector thresholds,
+   accounts editing.
 8. Transactions page with filters (account, type, status, category, cost
-   center, fixed or variable, and text search). Cost centers and categories
-   have an optional description editable in Settings. Follow-ups: apply the
-   same filters to the reports once they exist, per-language names for items
-   the owner creates, subcategories.
-   Manual entries and recurring templates remain to be built.
+   center, fixed or variable, and text search), manual entries (create, full
+   edit, delete after confirmation) and recurring templates managed from
+   Settings (create, edit, deactivate, reactivate; generated monthly
+   movements are caught up idempotently when the app opens). Cost centers
+   and categories have an optional description editable in Settings.
+   Follow-ups: apply the same filters to the reports once they exist,
+   per-language names for items the owner creates, subcategories,
+   variable-amount templates, automatic duplicate detection between templates
+   and bank movements, the full transaction editor for imported rows, month
+   close and reports.
 9. Reports and proration (cash view vs real-cost view).
 10. Month close, recurring-charge detector and manual backup.
 11. User documentation and usability test.

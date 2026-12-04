@@ -95,3 +95,14 @@ def test_create_person_requires_name(session: Session) -> None:
         create_person(session, "   ")
 
     assert list_persons(session) == []
+
+
+def test_cash_account_is_excluded_from_imports(session: Session) -> None:
+    """A cash account is stored with its marker and hidden from the importer."""
+    cash = create_account(session, name="Cash", currency_code="EUR", is_cash=True)
+    bank = create_account(session, name="Bank", currency_code="EUR")
+
+    assert cash.is_cash is True
+    assert [item.id for item in list_accounts(session, importable_only=True)] == [
+        bank.id
+    ]

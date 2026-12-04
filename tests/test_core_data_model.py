@@ -27,6 +27,7 @@ from fiskal.db.models import (
     CostCenter,
     Import,
     Person,
+    RecurringTemplate,
     RejectedPair,
     Rule,
     Transaction,
@@ -719,7 +720,7 @@ def test_upgrade_populated_profile_from_previous_revision(tmp_path: Path) -> Non
     _run_alembic(db_path, "upgrade", "head")
 
     current = _run_alembic(db_path, "current")
-    assert "f2b8d6a4c1e7 (head)" in current.stdout
+    assert "c4e7f2a1b9d8 (head)" in current.stdout
     _run_alembic(db_path, "check")
     with make_engine(f"sqlite:///{db_path}").connect() as connection:
         rule_category = connection.exec_driver_sql(
@@ -761,7 +762,7 @@ def test_downgrade_without_rule_validated_rows_drops_marker(tmp_path: Path) -> N
     _run_alembic(db_path, "downgrade", "-1")
     _run_alembic(db_path, "upgrade", "head")
 
-    assert "f2b8d6a4c1e7 (head)" in _run_alembic(db_path, "current").stdout
+    assert "c4e7f2a1b9d8 (head)" in _run_alembic(db_path, "current").stdout
     _run_alembic(db_path, "check")
 
 
@@ -873,9 +874,118 @@ def test_description_downgrade_with_text_is_refused(tmp_path: Path, table: str) 
                 (uuid4().hex,),
             )
 
-    result = _run_alembic(db_path, "downgrade", "-1", check=False)
+    _run_alembic(db_path, "downgrade", _DESCRIPTION_REVISION)
+    result = _run_alembic(
+        db_path, "downgrade", _BEFORE_DESCRIPTION_REVISION, check=False
+    )
 
     assert result.returncode != 0
     assert "description" in _columns(db_path, table)
     current = _run_alembic(db_path, "current")
     assert _DESCRIPTION_REVISION in current.stdout
+
+
+_ENTRIES_REVISION = "c4e7f2a1b9d8"
+_BEFORE_ENTRIES_REVISION = "f2b8d6a4c1e7"
+
+
+def test_manual_entries_migration_round_trip(tmp_path: Path) -> None:
+    """The template table, template link and cash marker appear and vanish."""
+    db_path = tmp_path / "entries.db"
+    _run_alembic(db_path, "upgrade", "head")
+    assert "recurring_templates" in _table_names(db_path)
+    assert "recurring_template_id" in _columns(db_path, "transactions")
+    assert "is_cash" in _columns(db_path, "accounts")
+
+    _run_alembic(db_path, "downgrade", _BEFORE_ENTRIES_REVISION)
+    assert "recurring_templates" not in _table_names(db_path)
+    assert "recurring_template_id" not in _columns(db_path, "transactions")
+    assert "is_cash" not in _columns(db_path, "accounts")
+
+    _run_alembic(db_path, "upgrade", "head")
+    _run_alembic(db_path, "check")
+
+
+def _seed_cash_account(session: Session) -> None:
+    session.add(Account(name="Cash", currency_code="EUR", is_cash=True))
+    session.commit()
+
+
+def _seed_recurring_template(session: Session) -> None:
+    account = _make_account(session)
+    category = _make_category(session)
+    session.add(
+        RecurringTemplate(
+            account_id=account.id,
+            description="Sports classes",
+            amount_minor=-3000,
+            transaction_type="expense",
+            category_id=category.id,
+            day_of_month=5,
+            start_month=date(2024, 1, 1),
+        )
+    )
+    session.commit()
+
+
+def _seed_generated_transaction(session: Session) -> None:
+    account = _make_account(session)
+    category = _make_category(session)
+    template = RecurringTemplate(
+        account_id=account.id,
+        description="Sports classes",
+        amount_minor=-3000,
+        transaction_type="expense",
+        category_id=category.id,
+        day_of_month=5,
+        start_month=date(2024, 1, 1),
+    )
+    session.add(template)
+    session.flush()
+    session.add(
+        Transaction(
+            account_id=account.id,
+            operation_date=date(2024, 1, 5),
+            value_date=date(2024, 1, 5),
+            original_description="Sports classes",
+            normalized_description="sports classes",
+            counterparty=None,
+            amount_minor=-3000,
+            balance_minor=None,
+            currency_code="EUR",
+            transaction_type="expense",
+            category_id=category.id,
+            origin="template",
+            status="validated",
+            is_manual=True,
+            identity_key="template:generated",
+            recurring_template_id=template.id,
+        )
+    )
+    session.commit()
+
+
+@pytest.mark.parametrize(
+    ("seed", "expected"),
+    [
+        (_seed_generated_transaction, "template link"),
+        (_seed_recurring_template, "recurring templates"),
+        (_seed_cash_account, "cash-account marker"),
+    ],
+)
+def test_entries_downgrade_with_data_is_refused(
+    tmp_path: Path, seed: Any, expected: str
+) -> None:
+    """Downgrading the manual-entries migration refuses to discard its data."""
+    db_path = tmp_path / "entries-populated.db"
+    _run_alembic(db_path, "upgrade", "head")
+    session = sessionmaker(bind=make_engine(f"sqlite:///{db_path}"))()
+    seed(session)
+    session.close()
+
+    result = _run_alembic(db_path, "downgrade", "-1", check=False)
+
+    assert result.returncode != 0
+    assert expected in result.stderr
+    current = _run_alembic(db_path, "current")
+    assert _ENTRIES_REVISION in current.stdout

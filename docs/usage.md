@@ -24,11 +24,12 @@ The working pages:
 
 - **Import** — create holders and accounts under **Accounts and holders**
   (an account needs a name and a three-letter currency; the last four digits
-  of the account number and its holders are optional), then pick an account
-  (with its last-four-digit hint), upload an Openbank statement, review the
-  import summary, and revert a whole import. Adding a holder or an account
-  confirms with a message, or shows the error. Messages after an action stay
-  on screen until your next click.
+  of the account number and its holders are optional, and *Cash account (no
+  bank import)* marks an account that never receives a statement), then pick
+  an account (with its last-four-digit hint), upload an Openbank statement,
+  review the import summary, and revert a whole import. Adding a holder or an
+  account confirms with a message, or shows the error. Messages after an
+  action stay on screen until your next click.
 - **Validate** — internal-transfer pair proposals come first and can be
   confirmed or rejected; both sides of an open proposal stay out of the queue
   until it is decided. Then work through the pending queue, shown 25 movements
@@ -52,7 +53,10 @@ The working pages:
   automatically; there you can send a movement back to the Validate queue. To
   correct one, send it back and validate it again: it then stays manual. Only the 500 most
   recent matching movements are shown; the page says when that limit is hit.
-- **Settings** — configure the application from the interface, in three sections
+  The page also creates manual entries and offers full editing and deletion
+  for manual and template-generated rows; see *Manual entries, recurring
+  templates and the cash account* below.
+- **Settings** — configure the application from the interface, in sections
   picked at the top of the page; the selected section stays open after a save.
   *Cost centers*: create one (for example one per rental property), rename it,
   deactivate and reactivate it. *Categories*: create and edit a category with
@@ -68,6 +72,10 @@ The working pages:
   change the interface language. *Rules*: list every rule (yours first, then the default
   rules), edit one explicitly, deactivate and reactivate it. A rule change
   reclassifies only pending movements; validated movements never change.
+  *Templates*: define a recurring template (amount, type, category, cost
+  center, day of the month, start month and optional end month), edit it,
+  deactivate and reactivate it; see *Manual entries, recurring templates and
+  the cash account* below.
   Nothing is ever deleted: an item used by movements or rules is deactivated,
   stays visible on the movements that already use it, and cannot be chosen for
   new ones. An item still assigned by an active rule cannot be deactivated
@@ -79,6 +87,80 @@ The working pages:
 
 Until you create your own cost center, the Validate page shows a notice with a
 link to Settings. There is no onboarding wizard.
+
+## Manual entries, recurring templates and the cash account
+
+### The cash account
+
+A **cash account** is an account you mark as *Cash account (no bank import)*
+when you create it under **Import → Accounts and holders**. It:
+
+- never receives a bank statement (the Import page never offers it for an
+  upload);
+- holds movements you type by hand: cash purchases and other movements that
+  never appear on a bank statement;
+- is excluded from running balances and balance-continuity checks, because it
+  has no bank history to be continuous with.
+
+Use a cash account for cash in your wallet, or for movements that stay outside
+the bank such as meal vouchers. It is different from a recurring template: the
+cash account is where a movement *lives*, while a recurring template is a rule
+that *creates* one movement every month. A template can create its movements on
+a cash account (the usual case) or on any other account.
+
+### Manual entries
+
+A **manual entry** is a single movement you type by hand, for example a
+one-off cash purchase. On the **Transactions** page open **New manual entry**,
+then choose the account, date, description, amount, type, category, cost
+center and an optional note, and press **Create entry**. Manual entries are
+created validated and are fully editable; open **Edit or delete a manual
+entry** on the same page to change them, or tick the confirmation box and
+press **Delete entry** to remove one.
+
+The sign of the amount must match the type, the same way imported movements
+are signed: an expense is negative (-30.00), income and refunds are positive
+(30.00), and savings or investments may be either. The form shows this next to
+the amount field and refuses an entry or template whose sign does not match.
+
+*Worked example — a one-off cash purchase.* You buy a coffee for 2.50 EUR in
+cash. Create a cash account (say "Wallet"), then on the Transactions page
+choose account *Wallet*, the purchase date, description "Coffee", amount
+-2.50, type *Expense* and category *Food*. The entry appears in the
+Transactions table marked *Manual*.
+
+### Recurring templates
+
+A **recurring template** is a rule you define once that creates one movement
+per month for something that never passes through the bank, for example a
+meal-voucher income and its matching expense, or monthly sports classes paid
+in cash. Define it under **Settings → Templates** with the amount, type,
+category, cost center, day of the month, start month and an optional end
+month. Do not use a template for a movement that also appears in your bank
+statement, or it would be counted twice.
+
+Each time you open the app in your browser, and right after you create, edit
+or reactivate a template, it catches up every missing month from the template's
+start month to the current month (or its end month), generating each month
+once on the configured day; a day such as 31 falls on the last day of shorter
+months. A start month in the past therefore creates all the past months at
+once. Editing a template changes only future months and never rewrites
+movements already generated; deactivating stops generation but keeps the
+history, and reactivating catches up the months missed meanwhile.
+Generated movements are marked *Template* and are fully editable on the
+Transactions page. The app remembers every month a template has generated, so
+if you delete a generated movement (for example a class that was skipped) or
+move it to another date, that month is not created again.
+
+*Worked example — a monthly template with a past start month.* You pay 30 EUR
+in cash for sports classes on the 5th of each month, starting in January and
+still running. Create a cash account "Wallet" if you have none, then under
+Settings → Templates create a template: description "Sports classes", amount
+-30.00, type *Expense*, category *Entertainment* (or any expense category you
+prefer), day 5 and start month January. As soon as you create it, the app
+creates the January movement and every month after up to today, each on the
+5th, marked *Template*; each later month is added when you open the app in
+that month.
 
 The profile database is created on first run under the OS-specific data
 location described in [profile-directory.md](profile-directory.md) (on Linux,

@@ -112,6 +112,11 @@ def _render_new_account(session: Session) -> None:
             format_func=lambda person: person.name,
             key="new_account_holders",
         )
+        is_cash = st.checkbox(
+            translate("account.is_cash"),
+            help=translate("account.is_cash_help"),
+            key="new_account_is_cash",
+        )
         submitted = st.form_submit_button(
             translate("account.create"), key="new_account_submit"
         )
@@ -124,6 +129,7 @@ def _render_new_account(session: Session) -> None:
             currency_code=currency_code,
             account_hint=account_hint or None,
             holder_ids=[person.id for person in holders],
+            is_cash=is_cash,
         )
     except AccountCreationError as exc:
         st.error(str(exc))
@@ -139,7 +145,7 @@ def _render_account_setup(session: Session, *, expanded: bool) -> None:
 
 
 def _render_import(session: Session) -> None:
-    accounts = list_accounts(session)
+    accounts = list_accounts(session, importable_only=True)
     _render_account_setup(session, expanded=not accounts)
     if not accounts:
         st.info(translate("import.no_accounts"))

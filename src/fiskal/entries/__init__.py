@@ -1,0 +1,42 @@
+"""Manual entries and recurring templates.
+
+These services own hand-typed transactions and the templates that generate
+them, keeping Streamlit pages thin. Imported bank data is immutable and is
+never handled here (ADR 0007).
+"""
+
+from fiskal.entries.errors import EntriesError
+from fiskal.entries.manual_entries import (
+    ENTRY_TYPES,
+    ManualEntrySpec,
+    create_manual_entry,
+    delete_manual_entry,
+    is_fully_editable,
+    list_editable_entries,
+    update_manual_entry,
+)
+from fiskal.entries.recurring_templates import (
+    RecurringTemplateSpec,
+    create_template,
+    generate_missing_months,
+    list_templates,
+    set_template_active,
+    update_template,
+)
+
+__all__ = [
+    "ENTRY_TYPES",
+    "EntriesError",
+    "ManualEntrySpec",
+    "RecurringTemplateSpec",
+    "create_manual_entry",
+    "create_template",
+    "delete_manual_entry",
+    "generate_missing_months",
+    "is_fully_editable",
+    "list_editable_entries",
+    "list_templates",
+    "set_template_active",
+    "update_manual_entry",
+    "update_template",
+]

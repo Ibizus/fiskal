@@ -1,4 +1,9 @@
-"""Transactions page: filter and list transactions."""
+"""Transactions page: filter, list, create, edit and delete transactions.
+
+Imported bank rows keep their restricted editing through the Validate page
+(ADR 0007); this page creates manual entries and offers full editing and
+deletion for manual and template-generated rows only.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +13,15 @@ from sqlalchemy.orm import Session
 from fiskal.classification import ValidationError, return_to_queue
 from fiskal.db.models import Category, CostCenter, Transaction
 from fiskal.domain.enums import CategoryNature, TransactionStatus, TransactionType
+from fiskal.entries import (
+    ENTRY_TYPES,
+    EntriesError,
+    ManualEntrySpec,
+    create_manual_entry,
+    delete_manual_entry,
+    list_editable_entries,
+    update_manual_entry,
+)
 from fiskal.i18n import translate
 from fiskal.reports.helpers import TransactionFilter, list_transactions
 from fiskal.services import (
@@ -15,6 +29,11 @@ from fiskal.services import (
     list_categories,
     list_cost_centers,
     list_persons,
+)
+from fiskal.ui.forms import (
+    FormValueError,
+    format_optional_amount,
+    parse_amount_minor,
 )
 from fiskal.ui.labels import (
     category_label,
@@ -28,6 +47,7 @@ from fiskal.ui.labels import (
 from fiskal.ui.language import apply_profile_language
 from fiskal.ui.messages import flash, show_flashes
 from fiskal.ui.session import open_session
+from fiskal.ui.validate_common import none_first_index
 
 _TYPE_OPTIONS = [
     None,
@@ -37,6 +57,7 @@ _TYPE_OPTIONS = [
     TransactionType.INTERNAL_TRANSFER.value,
     TransactionType.REFUND.value,
 ]
+_ENTRY_TYPES = [entry_type.value for entry_type in ENTRY_TYPES]
 # ``VALIDATED_BY_RULE`` is a filter value only: those rows have status validated
 # and carry the ``validated_by_rule`` marker.
 VALIDATED_BY_RULE = "validated_by_rule"
@@ -68,6 +89,257 @@ def _nature_option_label(value: str | None) -> str:
     if value is None:
         return translate("transactions.all_natures")
     return translate(f"transactions.nature.{value}")
+
+
+def _index(options: list[object], value: object | None) -> int:
+    return options.index(value) if value in options else 0
+
+
+def _entry_type_index(value: str) -> int:
+    return _ENTRY_TYPES.index(value) if value in _ENTRY_TYPES else 0
+
+
+def _entry_label(txn: Transaction) -> str:
+    return (
+        f"{txn.operation_date.isoformat()} · "
+        f"{format_minor(txn.amount_minor, txn.currency_code)} — "
+        f"{txn.original_description}"
+    )
+
+
+def _active_with_current(options: list[object], current: object | None) -> list[object]:
+    """Return active options, keeping ``current`` selectable when it is inactive."""
+    active = [item for item in options if item.is_active]
+    if current is not None and current not in active:
+        active.append(current)
+    return active
+
+
+def _render_create_entry(session: Session) -> None:
+    accounts = list_accounts(session)
+    with st.expander(translate("transactions.new_entry")):
+        if not accounts:
+            st.caption(translate("transactions.no_accounts"))
+            return
+        categories = list_categories(session)
+        cost_centers = list_cost_centers(session)
+        with st.form("transactions_new_entry", clear_on_submit=True):
+            account = st.selectbox(
+                translate("transactions.account"),
+                accounts,
+                format_func=lambda item: item.name,
+                key="new_entry_account",
+            )
+            op_date = st.date_input(
+                translate("transactions.date"), key="new_entry_date"
+            )
+            description = st.text_input(
+                translate("transactions.description"), key="new_entry_description"
+            )
+            amount_text = st.text_input(
+                translate("transactions.amount"),
+                help=translate("entries.amount_sign_help"),
+                key="new_entry_amount",
+            )
+            chosen_type = st.selectbox(
+                translate("transactions.type"),
+                _ENTRY_TYPES,
+                format_func=transaction_type_label,
+                key="new_entry_type",
+            )
+            category = st.selectbox(
+                translate("transactions.category"),
+                [None, *categories],
+                format_func=lambda item: (
+                    translate("validate.choose_category")
+                    if item is None
+                    else category_label(item)
+                ),
+                key="new_entry_category",
+            )
+            cost_center = st.selectbox(
+                translate("transactions.cost_center"),
+                [None, *cost_centers],
+                format_func=lambda item: (
+                    translate("common.none")
+                    if item is None
+                    else cost_center_label(item)
+                ),
+                key="new_entry_cost_center",
+            )
+            note = st.text_area(translate("transactions.note"), key="new_entry_note")
+            submitted = st.form_submit_button(
+                translate("transactions.create_entry"), key="new_entry_submit"
+            )
+    if not submitted:
+        return
+    if category is None:
+        st.error(translate("validate.category_required"))
+        return
+    try:
+        amount_minor = parse_amount_minor(amount_text)
+        create_manual_entry(
+            session,
+            ManualEntrySpec(
+                account_id=account.id,
+                operation_date=op_date,
+                description=description,
+                amount_minor=amount_minor,
+                transaction_type=chosen_type,
+                category_id=category.id,
+                cost_center_id=cost_center.id if cost_center is not None else None,
+                note=note or None,
+            ),
+        )
+    except FormValueError:
+        st.error(translate("entries.error.amount_invalid"))
+        return
+    except EntriesError as exc:
+        st.error(exc.message())
+        return
+    flash("success", translate("transactions.entry_created"))
+    st.rerun()
+
+
+def _render_entry_editor(session: Session, txn: Transaction) -> None:
+    all_accounts = list_accounts(session, active_only=False)
+    current_account = next((a for a in all_accounts if a.id == txn.account_id), None)
+    account_choices = _active_with_current(all_accounts, current_account)
+    categories = list_categories(session, active_only=False)
+    category_choices = _active_with_current(
+        categories, next((c for c in categories if c.id == txn.category_id), None)
+    )
+    cost_centers = list_cost_centers(session, active_only=False)
+    cost_center_choices = _active_with_current(
+        cost_centers,
+        next((c for c in cost_centers if c.id == txn.cost_center_id), None),
+    )
+    prefix = f"edit_entry_{txn.id}"
+
+    with st.form(f"transactions_edit_entry_form_{txn.id}"):
+        account = st.selectbox(
+            translate("transactions.account"),
+            account_choices,
+            index=_index(account_choices, current_account),
+            format_func=lambda item: item.name,
+            key=f"{prefix}_account",
+        )
+        op_date = st.date_input(
+            translate("transactions.date"),
+            value=txn.operation_date,
+            key=f"{prefix}_date",
+        )
+        description = st.text_input(
+            translate("transactions.description"),
+            value=txn.original_description,
+            key=f"{prefix}_description",
+        )
+        amount_text = st.text_input(
+            translate("transactions.amount"),
+            value=format_optional_amount(txn.amount_minor),
+            help=translate("entries.amount_sign_help"),
+            key=f"{prefix}_amount",
+        )
+        chosen_type = st.selectbox(
+            translate("transactions.type"),
+            _ENTRY_TYPES,
+            index=_entry_type_index(txn.transaction_type),
+            format_func=transaction_type_label,
+            key=f"{prefix}_type",
+        )
+        category = st.selectbox(
+            translate("transactions.category"),
+            [None, *category_choices],
+            index=none_first_index([c.id for c in category_choices], txn.category_id),
+            format_func=lambda item: (
+                translate("validate.choose_category")
+                if item is None
+                else category_label(item)
+            ),
+            key=f"{prefix}_category",
+        )
+        cost_center = st.selectbox(
+            translate("transactions.cost_center"),
+            [None, *cost_center_choices],
+            index=none_first_index(
+                [c.id for c in cost_center_choices], txn.cost_center_id
+            ),
+            format_func=lambda item: (
+                translate("common.none") if item is None else cost_center_label(item)
+            ),
+            key=f"{prefix}_cost_center",
+        )
+        note = st.text_area(
+            translate("transactions.note"),
+            value=txn.note or "",
+            key=f"{prefix}_note",
+        )
+        saved = st.form_submit_button(
+            translate("transactions.save_entry"), key=f"{prefix}_save"
+        )
+
+    confirmed = st.checkbox(
+        translate("transactions.delete_confirm"), key=f"{prefix}_delete_confirm"
+    )
+    deleted = st.button(
+        translate("transactions.delete_entry"), key=f"{prefix}_delete_button"
+    )
+
+    try:
+        if saved:
+            if category is None:
+                st.error(translate("validate.category_required"))
+                return
+            try:
+                amount_minor = parse_amount_minor(amount_text)
+            except FormValueError:
+                st.error(translate("entries.error.amount_invalid"))
+                return
+            update_manual_entry(
+                session,
+                txn.id,
+                ManualEntrySpec(
+                    account_id=account.id,
+                    operation_date=op_date,
+                    description=description,
+                    amount_minor=amount_minor,
+                    transaction_type=chosen_type,
+                    category_id=category.id,
+                    cost_center_id=cost_center.id if cost_center is not None else None,
+                    note=note or None,
+                ),
+            )
+            flash("success", translate("transactions.entry_saved"))
+            st.rerun()
+        if deleted:
+            if not confirmed:
+                st.error(translate("transactions.delete_not_confirmed"))
+                return
+            delete_manual_entry(session, txn.id)
+            flash("success", translate("transactions.entry_deleted"))
+            st.rerun()
+    except EntriesError as exc:
+        st.error(exc.message())
+
+
+def _render_edit_entry(session: Session) -> None:
+    entries = list_editable_entries(session)
+    with st.expander(translate("transactions.edit_entry")):
+        if not entries:
+            st.caption(translate("transactions.no_editable_entries"))
+            return
+        chosen = st.selectbox(
+            translate("transactions.select_entry"),
+            entries,
+            format_func=_entry_label,
+            key="edit_entry_select",
+        )
+        _render_entry_editor(session, chosen)
+
+
+def _render_entries(session: Session) -> None:
+    _render_create_entry(session)
+    _render_edit_entry(session)
 
 
 def _render_catalog_filters(
@@ -111,6 +383,17 @@ def _row_status_label(txn: Transaction) -> str:
     if txn.validated_by_rule:
         return translate("status.validated_by_rule")
     return status_label(txn.status)
+
+
+def _origin_label(txn: Transaction) -> str:
+    """Return the origin marker for manual and generated entries.
+
+    Imported rows carry a placeholder origin that means nothing, so they show
+    no origin here.
+    """
+    if not txn.is_manual:
+        return ""
+    return translate(f"origin.{txn.origin}")
 
 
 def _render_send_back(session: Session, transactions: list[Transaction]) -> None:
@@ -220,6 +503,7 @@ def _render_table(session: Session) -> None:
                 translate("transactions.person"): person_label(
                     persons_by_id.get(txn.person_id)
                 ),
+                translate("transactions.origin"): _origin_label(txn),
                 translate("transactions.status"): _row_status_label(txn),
                 translate("transactions.amount"): format_minor(
                     txn.amount_minor, txn.currency_code
@@ -238,6 +522,7 @@ def main() -> None:
     st.header(translate("nav.transactions"))
     show_flashes()
     with open_session() as session:
+        _render_entries(session)
         _render_table(session)
 
 

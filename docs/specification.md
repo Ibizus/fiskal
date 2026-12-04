@@ -127,8 +127,9 @@ Main tables (field names match the v1 schema):
 
 - **accounts**: id, `name` (display name), `currency_code`, optional
   `default_cost_center_id`, optional `account_hint` (at most four characters),
-  `is_active`. An account has one or more holders through the
-  `account_holders` link table.
+  `is_active`, `is_cash` (an account without bank import, used for manual
+  entries; it is excluded from balances and balance continuity checks). An
+  account has one or more holders through the `account_holders` link table.
 - **persons**: id, `name`. A lightweight holder entity; holders are never
   seeded and each profile creates its own.
 - **account_holders**: `account_id` + `person_id` composite key linking an
@@ -148,7 +149,8 @@ Main tables (field names match the v1 schema):
   `identity_key` (unique per account), optional `rule_id` (the rule that
   classified it, when a rule did), `validated_by_rule` (audit marker for a
   transaction a user rule validated automatically; see the classification
-  pipeline).
+  pipeline), optional `recurring_template_id` (the template that generated a
+  manual-like entry).
 - **cost_centers**: id, `name_key`, optional `custom_name`, optional `description`, `group_label`,
   `is_active`, `attributes`.
 - **categories**: id, `name_key`, optional `custom_name`, optional `description`, `kind` (income or
@@ -159,8 +161,15 @@ Main tables (field names match the v1 schema):
   ("contains" by default, optional regex advanced mode), optional amount range,
   optional day-of-month range, type, cost center, category, optional person,
   active flag, created from (seed / user), hit count, last hit.
-- **recurring_templates**: entries generated on a configured day each month
-  without passing through the bank.
+- **recurring_templates**: a rule that generates one transaction per month for
+  movements that never pass through the bank. Fields: account, description,
+  amount, type, category, cost center, day of the month, start month and an
+  optional end month, active flag. Generated transactions are created already
+  validated, behave like manual entries and point back to their template
+  through `transactions.recurring_template_id`.
+- **recurring_template_months**: `template_id` + `month` composite key; one row
+  per month a template has generated, kept even if the generated transaction is
+  later edited or deleted.
 
 Cost center groups, categories and rules are data, not code. The repository
 ships a neutral default seed; a household's real configuration lives in its
@@ -310,7 +319,16 @@ Cross-cutting business rules:
   evenly across months in the real-cost view and shown whole on its date in the
   cash view.
 - **Recurring templates**: generated on the configured day each month, for
-  example a meal-voucher income and its matching expense.
+  example a meal-voucher income and its matching expense. Generation happens
+  once per browser session when the app opens, and right after a template is
+  created, edited or reactivated; it catches up every missing month since the
+  template's start month, never creating the same month twice. Generated months
+  are recorded in `recurring_template_months`, so a generated entry that is
+  deleted or moved to another date is never recreated. The transaction date is
+  the configured day, clamped to the last day of shorter months. Editing a
+  template changes only future months; deactivating stops generation but keeps
+  the history. Manual entries and templates must use the amount sign of their
+  type: expenses negative, income and refunds positive, savings either way.
 - **Recurring-charge detector**: groups by normalized counterparty and detects
   periodic charges with a stable amount. Defaults: at least 3 occurrences at a
   monthly or quarterly interval with amount within 10%, or at least 2 if annual.
@@ -329,6 +347,11 @@ full number, and the user confirms. Automatic pairing of both sides of an
 internal transfer between the user's own accounts is part of the core,
 scheduled right after the importer, so merged views do not double count
 transfers.
+
+A cash account (``is_cash``) has no bank import. It exists for manual entries
+and recurring templates, and it is excluded from balances and balance
+continuity checks. The Import page never offers a cash account for a
+statement.
 
 ## Holders and income
 
@@ -363,10 +386,12 @@ Six Streamlit pages in the core:
    all accounts, with a filter for one or several accounts; inline editing of
    type, cost center, category, proration period and note; validate,
    validate selected, create rule.
-3. **Transactions**: filterable table with editing and manual entries; default
-   view merges all accounts, with a filter for one or several accounts. Further
-   filters: type, status, category, cost center, fixed or variable (from the
-   category) and text; all combine.
+3. **Transactions**: filterable table; manual entries (create, full edit,
+   delete after confirmation); default view merges all accounts, with a filter
+   for one or several accounts. Further filters: type, status, category, cost
+   center, fixed or variable (from the category) and text; all combine. Full
+   editing and deletion apply only to manual and template-generated rows;
+   imported bank data stays immutable (ADR 0007).
 4. **Overview**: current month against the 12-month average; default view merges
    all accounts, with a filter for one or several accounts; fixed and variable
    spending; savings; active notices; newly detected recurrences.
@@ -377,13 +402,14 @@ Six Streamlit pages in the core:
    accounts, language. Implemented so far: cost centers (create, rename,
    deactivate, reactivate), categories (kind, fixed or variable, income
    source, default proration months), rules (list, edit, deactivate,
-   reactivate; changes reclassify only pending movements) and the interface
+   reactivate; changes reclassify only pending movements), recurring templates
+   (create, edit, deactivate, reactivate; never delete) and the interface
    language. Language is stored in a `profile_settings` key-value table of the
    profile database and applied to every page; it defaults to English when
    unset. User-created items store a plain `custom_name`; default items keep a
    translation key and an optional `custom_name` that wins when present.
-   Items are never deleted, only deactivated. Recurring templates, accounts
-   editing and detector thresholds remain to be built.
+   Items are never deleted, only deactivated. Accounts editing and detector
+   thresholds remain to be built.
 
 ## Reports
 

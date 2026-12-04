@@ -299,6 +299,21 @@ def test_reimport_creates_zero_duplicates(
     assert session.query(Transaction).count() == default_options.movement_count
 
 
+def test_import_rejects_cash_account(session, default_options, tmp_path) -> None:
+    """A cash account never receives a bank import."""
+    cash = Account(name="Cash", currency_code="EUR", is_cash=True)
+    session.add(cash)
+    session.commit()
+    path = write_statement(default_options, tmp_path / "statement.xls")
+
+    with pytest.raises(ImporterError):
+        import_statement(
+            session, OpenbankImporter(), cash, "statement.xls", path.read_bytes()
+        )
+
+    assert list(session.query(Transaction).all()) == []
+
+
 def test_overlap_reimport_adds_only_new_rows(
     session, account, default_options, tmp_path
 ) -> None:
@@ -455,6 +470,50 @@ def test_gap_between_files_is_warning(
     movements_a = generate_movements(default_options)
     final_balance = movements_a[0].balance_minor
     newest_date = movements_a[0].operation_date
+
+    options_b = replace(
+        default_options,
+        start_date=newest_date + timedelta(days=5),
+        opening_balance_minor=final_balance + 12_345,
+        seed=99,
+    )
+    path_b = tmp_path / "b.xls"
+    write_statement(options_b, path_b)
+    result = import_statement(
+        session, OpenbankImporter(), account, "b.xls", path_b.read_bytes()
+    )
+
+    assert any("gap" in warning for warning in result.summary.warnings)
+
+
+def test_later_manual_entry_does_not_hide_a_gap(
+    session, account, default_options, tmp_path
+) -> None:
+    """A manual entry dated after the loaded history never masks a gap."""
+    path_a = tmp_path / "a.xls"
+    write_statement(default_options, path_a)
+    import_statement(session, OpenbankImporter(), account, "a.xls", path_a.read_bytes())
+    movements_a = generate_movements(default_options)
+    final_balance = movements_a[0].balance_minor
+    newest_date = movements_a[0].operation_date
+    session.add(
+        Transaction(
+            account_id=account.id,
+            operation_date=newest_date + timedelta(days=30),
+            value_date=newest_date + timedelta(days=30),
+            original_description="Manual entry",
+            normalized_description="manual entry",
+            amount_minor=-100,
+            balance_minor=None,
+            currency_code="EUR",
+            transaction_type="expense",
+            origin="manual",
+            status=TransactionStatus.PENDING.value,
+            is_manual=True,
+            identity_key=f"manual:{uuid4()}",
+        )
+    )
+    session.commit()
 
     options_b = replace(
         default_options,

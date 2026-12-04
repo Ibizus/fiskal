@@ -16,11 +16,11 @@ class FormValueError(ValueError):
     """Raised when a form field cannot be read."""
 
 
-def parse_optional_amount_minor(text: str) -> int | None:
-    """Read an optional decimal amount and return integer minor units."""
+def parse_amount_minor(text: str) -> int:
+    """Read a required decimal amount and return integer minor units."""
     cleaned = text.strip().replace(",", ".")
     if not cleaned:
-        return None
+        raise FormValueError(text)
     try:
         amount = Decimal(cleaned)
     except InvalidOperation as exc:
@@ -34,6 +34,13 @@ def parse_optional_amount_minor(text: str) -> int | None:
     if minor != minor.to_integral_value():
         raise FormValueError(text)
     return int(minor)
+
+
+def parse_optional_amount_minor(text: str) -> int | None:
+    """Read an optional decimal amount and return integer minor units."""
+    if not text.strip():
+        return None
+    return parse_amount_minor(text)
 
 
 def parse_optional_int(text: str) -> int | None:
