@@ -450,6 +450,29 @@ All reports are queries over `transactions`; none stores its own totals.
   other inflows (which are not income), all in integer minor units.
 - Recurring charges with last increase.
 
+The yearly summary and the cost-center view share one cash versus real-cost
+selector and reuse the Transactions filters (account, category and cost center,
+each optional and multi-valued), plus a year for the yearly summary and a period
+for the cost-center view. Cash view places every movement on its operation
+date. Real-cost view spreads a prorated movement evenly across the calendar
+months from its proration start month through its end month inclusive, using
+integer arithmetic with the remainder distributed to the earliest months so the
+months always add back to the exact amount (ADR 0001). A movement without a
+period but whose category has a default number of proration months is spread
+over that many months starting on its operation month; a movement with no
+period and no default stays whole on its date in both views.
+
+The reports count cash-account movements, manual entries and
+template-generated entries as real spending, and exclude internal transfers,
+unclassified and pending rows, reporting how many movements were left out and
+why. Refunds net against their category. Movements in more than one currency are
+never added together; each currency is reported separately. Both implemented
+reports can be downloaded as CSV with English headers, plain decimal amounts and
+the currency in its own column.
+
+The income view and the recurring-charge report are not implemented yet; the
+recurring-charge report belongs to the month-close and detector task.
+
 Deviation alerts and manual budget caps are deferred to a later version; they
 are a query layer on top and require no model change.
 

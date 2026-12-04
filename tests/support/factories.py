@@ -110,17 +110,22 @@ def _transaction(
     person: Person | None = None,
     transaction_type: TransactionType | None = None,
     identity: str | None = None,
+    operation_date: date | None = None,
+    proration_start_date: date | None = None,
+    proration_end_date: date | None = None,
+    currency_code: str = "EUR",
 ) -> Transaction:
+    op_date = operation_date or date(2024, 1, day)
     txn = Transaction(
         account_id=account.id,
-        operation_date=date(2024, 1, day),
-        value_date=date(2024, 1, day),
+        operation_date=op_date,
+        value_date=op_date,
         original_description=description,
         normalized_description=description,
         counterparty=counterparty,
         amount_minor=amount_minor,
         balance_minor=0,
-        currency_code="EUR",
+        currency_code=currency_code,
         transaction_type=(
             transaction_type.value
             if transaction_type
@@ -135,6 +140,8 @@ def _transaction(
         person_id=person.id if person else None,
         origin=origin.value,
         status=status.value,
+        proration_start_date=proration_start_date,
+        proration_end_date=proration_end_date,
         identity_key=identity or str(uuid4()),
     )
     session.add(txn)

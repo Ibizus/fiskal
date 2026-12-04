@@ -95,7 +95,7 @@ def test_home_page_links_to_working_pages(isolated_profile: Path) -> None:
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     labels = [link.label for link in app.get("page_link")]
-    assert labels == ["Import", "Validate", "Transactions", "Settings"]
+    assert labels == ["Import", "Validate", "Transactions", "Settings", "Reports"]
 
 
 def test_import_page_renders(isolated_profile: Path) -> None:
@@ -1005,6 +1005,54 @@ def test_transactions_page_shows_totals(isolated_profile: Path) -> None:
         "Expenses": "-30.00 EUR",
         "Balance": "20.00 EUR",
     }
+
+
+def test_reports_page_renders_both_reports(isolated_profile: Path) -> None:
+    """The Reports page renders the yearly summary and cost-center view."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = _account(session)
+        categories = list_categories(session)
+        expense = next(c for c in categories if c.kind == "expense")
+        income = next(c for c in categories if c.kind == "income")
+        home = next(
+            cc
+            for cc in session.execute(select(CostCenter)).scalars()
+            if cc.name_key == "costcenter.household"
+        )
+        _transaction(
+            session,
+            account=account,
+            category=expense,
+            cost_center=home,
+            amount_minor=-1000,
+            transaction_type=TransactionType.EXPENSE,
+            status=TransactionStatus.VALIDATED,
+            operation_date=date(2024, 3, 15),
+        )
+        _transaction(
+            session,
+            account=account,
+            category=income,
+            cost_center=home,
+            amount_minor=5000,
+            transaction_type=TransactionType.INCOME,
+            status=TransactionStatus.VALIDATED,
+            operation_date=date(2024, 3, 15),
+        )
+
+    app = AppTest.from_file(str(PAGES_DIR / "5_Reports.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Reports" in [h.value for h in app.header]
+    metrics = {m.label: m.value for m in app.metric}
+    assert metrics["All cost centers · Income"] == "50.00 EUR"
+    assert metrics["All cost centers · Expenses"] == "-10.00 EUR"
+    assert metrics["All cost centers · Balance"] == "40.00 EUR"
+    assert any(
+        download.label == "Download CSV" for download in app.get("download_button")
+    )
 
 
 def test_transactions_creates_manual_entry(isolated_profile: Path) -> None:
