@@ -6,14 +6,18 @@ Fiskal is organized into packages with clear responsibilities.
 
 | Package | Responsibility |
 |---------|----------------|
-| `domain` | Core entities, value objects, and repository interfaces. |
+| `domain` | Core entities, value objects, and repository interfaces. Must stay free of UI, import, and framework code. |
 | `db` | SQLAlchemy declarative base, engine helpers, and session utilities. |
-| `importers` | Adapters that read downloaded bank/files and map them to domain objects. |
-| `classification` | Rules that assign categories and cost centers to transactions. |
+| `importers` | Adapters that read downloaded bank/files and map them to domain objects. Only parsing and mapping; no business logic. |
+| `classification` | Rules that assign categories and cost centers to transactions. Only configurable, non-personal default rules belong here. |
 | `entries` | Manual entries and recurring templates, including monthly generation. |
 | `reports` | Builders that aggregate domain data into report structures. |
 | `ui` | Streamlit pages and launch helpers. Pages contain no business logic. |
 | `i18n` | Translation catalogs and lookup helpers. |
+
+Outside `src/fiskal/`, `migrations/` holds the Alembic migrations (every schema
+change needs one), `tests/` is the pytest suite, and `scripts/` holds tooling
+including the personal-data guard.
 
 ## Data flow
 

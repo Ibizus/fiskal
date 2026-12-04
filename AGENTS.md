@@ -11,27 +11,15 @@ using SQLite for persistence and Streamlit for the UI. The repository is
 licensed under AGPL-3.0-or-later. **Nothing personal or private may ever be
 committed.**
 
-## Module layout
+## Documentation and layout
 
-- `src/fiskal/domain/` – core entities, value objects, and repository
-  interfaces. Must stay free of UI, import, and framework code.
-- `src/fiskal/db/` – SQLAlchemy declarative base, engine helpers, and session
-  utilities.
-- `src/fiskal/importers/` – bank/file import adapters. Only parsing and mapping
-  to domain objects; no business logic.
-- `src/fiskal/classification/` – rules that assign categories and cost centers.
-  Only configurable, non-personal default rules belong here.
-- `src/fiskal/reports/` – report builders that aggregate domain data.
-- `src/fiskal/ui/` – Streamlit pages and launch helpers. Pages hold **no**
-  business logic.
-- `src/fiskal/i18n/` – translation catalogs. Keys are neutral English; display
-  text lives in `en.json` and `es.json`. No Spanish text in code.
-- `migrations/` – Alembic migrations. Every schema change needs a migration.
-- `tests/` – pytest suite.
-- `scripts/` – tooling scripts, including the personal-data guard.
+[`docs/architecture.md`](docs/architecture.md) is the source of truth for the
+package layout and architecture. Start at [`docs/index.md`](docs/index.md) for
+the specification, roadmap, glossary ([`GLOSSARY.md`](GLOSSARY.md)), architecture
+decision records ([`docs/adr/`](docs/adr/)), installation and usage.
 
-Domain terms are defined in [`GLOSSARY.md`](GLOSSARY.md) and architecture
-decisions are recorded in [`docs/adr/`](docs/adr/).
+When adding or renaming a package or doc, update [`docs/architecture.md`](docs/architecture.md)
+and [`docs/index.md`](docs/index.md); never duplicate their lists here.
 
 ## How to run tests and checks
 
@@ -94,12 +82,15 @@ CI runs `scripts/guard_personal_data.py`. It fails if:
 Keep the guard green. If a legitimate fixture needs an exception, discuss it
 with the captain.
 
-## i18n rules
+## Language and i18n rules
 
+- Everything in the repository (code, comments, docs, commit messages, and PR
+  text) is written in English.
 - All user-facing text (category names, cost-center labels, UI strings) uses
   translation keys.
 - Keys are written in neutral English.
-- Spanish translations live only in `src/fiskal/i18n/es.json`.
+- Spanish translations live only in `src/fiskal/i18n/es.json`. No Spanish text
+  in code.
 - Add keys to every supported catalog and update tests.
 
 ## Conventional commits
