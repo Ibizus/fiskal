@@ -475,17 +475,20 @@ def _render_totals(
 ) -> None:
     """Show the totals for the whole filtered set, above the table."""
     totals = transaction_totals(session, filters)
-    columns = st.columns(4)
-    columns[0].metric(translate("transactions.total_movements"), str(totals.count))
-    columns[1].metric(
+    # Two metrics per row: four columns in the centered layout are too narrow
+    # and truncate amounts such as "1400.00 EUR" with an ellipsis.
+    top = st.columns(2)
+    bottom = st.columns(2)
+    top[0].metric(translate("transactions.total_movements"), str(totals.count))
+    top[1].metric(
         translate("transactions.total_income"),
         format_minor(totals.income_minor, currency_code),
     )
-    columns[2].metric(
+    bottom[0].metric(
         translate("transactions.total_expenses"),
         format_minor(totals.expense_minor, currency_code),
     )
-    columns[3].metric(
+    bottom[1].metric(
         translate("transactions.total_balance"),
         format_minor(totals.balance_minor, currency_code),
     )
