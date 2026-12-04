@@ -395,8 +395,8 @@ labor income (work plus benefits), rental income and other inflows (gifts and
 one-offs). Earned income is labor plus rental; other inflows are not income and
 only help the cash balance, so they never count in earned income. All amounts
 are integer minor units. Income without a category, or in a category without an
-income source, counts as other inflows. Splitting rental income by property
-share stays in the future tax module.
+income source, counts as other inflows. Rental income is not split by property
+share; use the Transactions filters instead.
 
 An existing profile is not migrated: seeding adds the new work, benefit, rental
 and other income categories next to the old single income category, which
