@@ -15,7 +15,7 @@ uv run streamlit run src/fiskal/ui/launcher.py
 Then open the URL printed by Streamlit in your browser.
 
 The launcher opens **Home** and the sidebar lists it first, followed by the
-four working pages.
+five working pages.
 
 - **Home** — the number of pending movements, the date of the last import and
   links to the other pages. The full overview comes later with the reports.
@@ -88,6 +88,9 @@ The working pages:
   new ones. An item still assigned by an active rule cannot be deactivated
   until the rule is changed. Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
+- **Reports** — the yearly summary and the cost-center view, with a cash
+  versus real-cost selector, the Transactions filters and CSV export; see
+  *Reports* below.
 - **Language** — the sidebar selector switches the interface between English
   and Spanish and remembers the choice in the profile database (never in the
   repository). Without a saved choice the interface is in English.
