@@ -100,9 +100,11 @@ class YearlyReport:
 
 
 def available_years(session: Session) -> tuple[list[int], int]:
-    """Return the selectable years and the default (latest year with data).
+    """Return the selectable years and the default year.
 
-    The range spans from the earliest year any movement touches (including the
+    The default is the latest operation-date year, or the current year when
+    that is later; a year reached only through a proration spread is never the
+    default. The range spans from the earliest year any movement touches (including the
     months it is spread over in the real-cost view, whether from an explicit
     period or its category's default) through the latest such year or the
     current year, so a prorated period crossing into a later year stays
@@ -113,8 +115,10 @@ def available_years(session: Session) -> tuple[list[int], int]:
         for category in session.execute(select(Category)).scalars()
     }
     today = date.today()
+    operation_years: set[int] = set()
     data_years: set[int] = set()
     for txn in session.execute(select(Transaction)).scalars():
+        operation_years.add(txn.operation_date.year)
         data_years.add(txn.operation_date.year)
         if txn.transaction_type == TransactionType.REFUND.value:
             continue
@@ -122,7 +126,7 @@ def available_years(session: Session) -> tuple[list[int], int]:
         if months is not None:
             data_years.update((months[0].year, months[-1].year))
     if data_years:
-        default = max(data_years)
+        default = max(*operation_years, today.year)
         low = min(*data_years, today.year)
         high = max(*data_years, today.year)
         return list(range(low, high + 1)), default

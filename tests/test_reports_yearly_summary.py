@@ -477,7 +477,7 @@ def test_available_years_spans_data_and_today(session: Session) -> None:
 
     assert options[0] <= first_year
     assert options[-1] >= last_proration_year
-    assert default == last_proration_year
+    assert default == max(2024, date.today().year)
 
 
 def test_available_years_include_a_category_default_spread(session: Session) -> None:
@@ -490,4 +490,17 @@ def test_available_years_include_a_category_default_spread(session: Session) -> 
     options, default = available_years(session)
 
     assert payment_year + 1 in options
-    assert default == payment_year + 1
+    assert default == payment_year
+
+
+def test_default_year_ignores_an_annual_insurance_spread(session: Session) -> None:
+    """An annual insurance paid in March keeps the default on its payment year."""
+    account = _account(session)
+    insurance = _category_with_default(session, default_months=12)
+    this_year = date.today().year
+    _expense(session, account, insurance, -1200, month=3, year=this_year)
+
+    options, default = available_years(session)
+
+    assert this_year + 1 in options
+    assert default == this_year
