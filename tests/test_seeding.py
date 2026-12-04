@@ -21,7 +21,7 @@ from fiskal.domain.enums import (
 from fiskal.domain.seed import DEFAULT_CATEGORIES, DEFAULT_COST_CENTERS, DEFAULT_RULES
 from fiskal.i18n import translate
 from fiskal.reports.income import total_income
-from fiskal.ui.labels import description_text
+from fiskal.ui.labels import cost_center_label, description_text
 from tests.support.factories import (
     _account,
     _category,
@@ -92,6 +92,9 @@ def test_seed_keeps_a_work_cost_center_already_stored(session: Session) -> None:
     assert legacy.name_key == "costcenter.work"
     assert legacy.is_active
     assert txn.cost_center_id == legacy.id
+    assert cost_center_label(legacy) == "Work"
+    assert description_text(legacy) == translate("costcenter.work.help")
+    assert description_text(legacy)
 
 
 def test_seed_does_not_recreate_a_removed_work_cost_center(session: Session) -> None:
