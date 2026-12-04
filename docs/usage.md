@@ -68,8 +68,9 @@ The working pages:
   *Cost centers*: create one (for example one per rental property), rename it,
   deactivate and reactivate it. *Categories*: create and edit a category with
   its kind (income or expense), fixed or variable, the income source for
-  income categories (work, benefit, rental, other) and the default proration
-  months; deactivate and reactivate it. Default items show a short description
+  income categories (work, benefit, rental, other), the default proration
+  months and where that proration starts (payment month or calendar year);
+  deactivate and reactivate it. Default items show a short description
   of what they are for. Cost centers and categories have an optional
   **Description** when you create or edit them. Use it to say what belongs
   there (for example "fuel" for a transport category, or "electricity, water
