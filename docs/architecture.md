@@ -10,6 +10,7 @@ Fiskal is organized into packages with clear responsibilities.
 | `db` | SQLAlchemy declarative base, engine helpers, and session utilities. |
 | `importers` | Adapters that read downloaded bank/files and map them to domain objects. |
 | `classification` | Rules that assign categories and cost centers to transactions. |
+| `entries` | Manual entries and recurring templates, including monthly generation. |
 | `reports` | Builders that aggregate domain data into report structures. |
 | `ui` | Streamlit pages and launch helpers. Pages contain no business logic. |
 | `i18n` | Translation catalogs and lookup helpers. |
