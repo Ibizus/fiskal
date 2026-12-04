@@ -128,6 +128,7 @@
   "import.success": "Import finished: {new} new movements added.",
   "import.validated_rule": "Validated by your rules",
   "nav.settings": "Settings",
+  "nav.reports": "Reports",
   "language.label": "Language",
   "language.en": "English",
   "language.es": "Español",
@@ -325,5 +326,18 @@
   "entries.error.template_not_found": "The template does not exist.",
   "entries.error.amount_must_be_negative": "An expense must have a negative amount, for example -30.00.",
   "entries.error.amount_must_be_positive": "Income and refunds must have a positive amount, for example 30.00.",
-  "entries.amount_sign_help": "Expenses are negative (-30.00). Income and refunds are positive (30.00). Savings and investments may be either."
+  "entries.amount_sign_help": "Expenses are negative (-30.00). Income and refunds are positive (30.00). Savings and investments may be either.",
+  "reports.view": "View",
+  "reports.view.cash": "Cash",
+  "reports.view.real_cost": "Real cost",
+  "reports.yearly_summary": "Yearly summary",
+  "reports.year": "Year",
+  "reports.cost_center_view": "Cost-center view",
+  "reports.total": "Total",
+  "reports.no_data": "No movements match this report.",
+  "reports.excluded": "{total} movements left out: {internal} internal transfers, {unclassified} unclassified, {pending} pending.",
+  "reports.download_csv": "Download CSV",
+  "reports.no_cost_center": "No cost center",
+  "reports.all_cost_centers": "All cost centers",
+  "reports.selected_cost_centers": "Selected cost centers"
 }

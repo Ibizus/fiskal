@@ -165,6 +165,24 @@ def list_transactions(
     return list(session.execute(statement).scalars())
 
 
+def matching_transactions(
+    session: Session, filters: TransactionFilter | None = None
+) -> list[Transaction]:
+    """Return every transaction matching ``filters``, without a display limit.
+
+    Report builders use this instead of :func:`list_transactions` because a
+    report must see the whole filtered set, ordered oldest first, and applies
+    its own date and proration logic afterwards.
+    """
+    filters = filters or TransactionFilter()
+    statement = _apply_filters(select(Transaction), filters)
+    statement = statement.order_by(
+        Transaction.operation_date,
+        Transaction.id,
+    )
+    return list(session.execute(statement).scalars())
+
+
 @dataclass(frozen=True)
 class TransactionTotals:
     """Aggregate figures for a filtered set of transactions."""

@@ -15,7 +15,7 @@ uv run streamlit run src/fiskal/ui/launcher.py
 Then open the URL printed by Streamlit in your browser.
 
 The launcher opens **Home** and the sidebar lists it first, followed by the
-four working pages.
+five working pages.
 
 - **Home** — the number of pending movements, the date of the last import and
   links to the other pages. The full overview comes later with the reports.
@@ -88,6 +88,9 @@ The working pages:
   new ones. An item still assigned by an active rule cannot be deactivated
   until the rule is changed. Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
+- **Reports** — the yearly summary and the cost-center view, with a cash
+  versus real-cost selector, the Transactions filters and CSV export; see
+  *Reports* below.
 - **Language** — the sidebar selector switches the interface between English
   and Spanish and remembers the choice in the profile database (never in the
   repository). Without a saved choice the interface is in English.
@@ -484,6 +487,77 @@ and other income categories next to the old single income category, which
 keeps its name, its rules and its transactions. That old category has no income
 source, so its income keeps counting as other inflows until you move it or set
 its source yourself.
+
+## Reports
+
+The **Reports** page holds the first two reports: the **yearly summary** and
+the **cost-center view**. Both share the same account, category and cost
+center filters as the Transactions page (several values each, empty means no
+restriction), plus a period for the cost-center view. Every report has a
+**View** selector with two ways of looking at the same data:
+
+- **Cash** puts every movement on the date it was paid.
+- **Real cost** spreads a prorated movement evenly across the calendar months
+  its proration period covers.
+
+Internal transfers are never counted, refunds net against their category,
+unclassified and pending movements are left out, and savings and investment
+movements appear in their own block (never inside income or expenses). When a
+report leaves movements out it says how many and why. Movements in different
+currencies are never added together; each currency is reported separately.
+
+### Cash versus real cost
+
+A category can define a default number of proration months under **Settings →
+Categories**, and the proration period can also be set per transaction. A
+movement without a period and whose category has no default stays whole on its
+date in both views. A movement whose category has a default number of months
+is spread over that many months starting on the month it was paid.
+
+*Worked example — an annual insurance.* You pay 120.00 EUR in January for a
+year of home insurance, and set its proration period to the twelve months from
+January to December. In the **cash** view the whole 120.00 appears in January.
+In the **real-cost** view it appears as 10.00 in every month from January to
+December, so each month shows the cost of the insurance it actually used. The
+remainder, when an amount does not divide evenly, is added one cent at a time
+to the earliest months, so the months always add back to the exact original
+amount.
+
+### Yearly summary
+
+Choose a year on the Reports page. The summary shows a matrix of categories by
+month plus a total column: expenses and income are kept apart, and savings and
+investments appear in a separate block below them.
+
+*Worked example.* You choose 2024 with the **cash** view. A 60.00 food purchase
+in March shows as 60.00 in the *Food* row's March column and 60.00 in its total
+column. A 1,200.00 salary received monthly shows as 100.00 in each month of the
+*Work income* row. A 500.00 transfer to your savings account appears only in
+the savings block, never as an expense.
+
+### Cost-center view
+
+Choose a period (by default all dates). The page shows, for the chosen cost
+centers, the income, expenses and balance, and below them an overview of every
+cost center with the same three figures. The cost center filter narrows only
+the figures at the top; the overview keeps listing every cost center so you can
+compare them, while the account and category filters, the period and the view
+apply to both.
+
+*Worked example.* You rent out a flat, so you have a *Flat A* cost center. With
+period *This year*, *Flat A* shows the rent you received as income, the
+community fees, repairs, insurance and property tax as expenses, and income
+plus expenses as the balance. The overview below lists *Flat A*, *Personal*
+and *Household* side by side so you can compare them.
+
+### CSV export
+
+Both reports have a **Download CSV** button that downloads what is shown,
+respecting the chosen filters and view. The cost-center CSV holds the overview,
+one row per cost center and currency, so like the overview it lists every cost
+center whatever the cost center filter. Amounts are plain decimals with
+the currency in its own column and English headers, so the file is independent
+of the interface language.
 
 ## Pre-commit
 

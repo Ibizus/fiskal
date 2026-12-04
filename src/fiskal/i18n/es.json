@@ -128,6 +128,7 @@
   "import.success": "Importación terminada: {new} movimientos nuevos añadidos.",
   "import.validated_rule": "Validados por tus reglas",
   "nav.settings": "Ajustes",
+  "nav.reports": "Informes",
   "language.label": "Idioma",
   "language.en": "English",
   "language.es": "Español",
@@ -325,5 +326,18 @@
   "entries.error.template_not_found": "La plantilla no existe.",
   "entries.error.amount_must_be_negative": "Un gasto debe tener un importe negativo, por ejemplo -30.00.",
   "entries.error.amount_must_be_positive": "Los ingresos y los reembolsos deben tener un importe positivo, por ejemplo 30.00.",
-  "entries.amount_sign_help": "Los gastos son negativos (-30.00). Los ingresos y los reembolsos son positivos (30.00). El ahorro y la inversión pueden ser de cualquier signo."
+  "entries.amount_sign_help": "Los gastos son negativos (-30.00). Los ingresos y los reembolsos son positivos (30.00). El ahorro y la inversión pueden ser de cualquier signo.",
+  "reports.view": "Vista",
+  "reports.view.cash": "Caja",
+  "reports.view.real_cost": "Coste real",
+  "reports.yearly_summary": "Resumen anual",
+  "reports.year": "Año",
+  "reports.cost_center_view": "Vista por centro de coste",
+  "reports.total": "Total",
+  "reports.no_data": "Ningún movimiento coincide con este informe.",
+  "reports.excluded": "{total} movimientos fuera: {internal} transferencias internas, {unclassified} sin clasificar, {pending} pendientes.",
+  "reports.download_csv": "Descargar CSV",
+  "reports.no_cost_center": "Sin centro de coste",
+  "reports.all_cost_centers": "Todos los centros de coste",
+  "reports.selected_cost_centers": "Centros de coste seleccionados"
 }
