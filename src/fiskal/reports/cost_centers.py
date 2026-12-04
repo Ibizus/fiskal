@@ -16,7 +16,7 @@ both views.
 from __future__ import annotations
 
 import calendar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from uuid import UUID
 
@@ -46,10 +46,28 @@ class CostCenterLine:
 
 
 @dataclass(frozen=True)
+class CostCenterTotals:
+    """Income, expenses and balance for the selected cost centers."""
+
+    income_minor: int
+    expense_minor: int
+
+    @property
+    def balance_minor(self) -> int:
+        """Income plus expenses (the signed net of counted movements)."""
+        return self.income_minor + self.expense_minor
+
+
+@dataclass(frozen=True)
 class CostCenterSummary:
-    """The cost-center lines for one currency, in integer minor units."""
+    """One currency's figures, in integer minor units.
+
+    ``detail`` follows the cost center filter; ``lines`` is the overview of
+    every cost center, whatever the cost center filter.
+    """
 
     currency_code: str
+    detail: CostCenterTotals
     lines: tuple[CostCenterLine, ...]
 
 
@@ -120,14 +138,11 @@ def _cost_center_sort_key(cost_center: CostCenter | None) -> tuple[str, str]:
 
 
 def _listed_cost_centers(
-    filters: TransactionFilter | None,
     cost_centers: dict[UUID, CostCenter],
     income: dict[str, dict[UUID | None, int]],
     expense: dict[str, dict[UUID | None, int]],
 ) -> list[UUID | None]:
-    """Return the cost-center ids the overview lists, in display order."""
-    if filters is not None and filters.cost_center_ids:
-        return list(filters.cost_center_ids)
+    """Return the cost-center ids the overview lists."""
     listed: list[UUID | None] = list(cost_centers.keys())
     has_uncosted = any(
         None in by_center for table in (income, expense) for by_center in table.values()
@@ -148,8 +163,10 @@ def build_cost_center_report(
     """Build the cost-center view over the period under ``view`` and ``filters``.
 
     ``filters`` carries the account, category and cost center catalog filters
-    only. The overview lists every cost center in the profile, plus a "no cost
-    center" line when uncosted movements are present and not filtered away.
+    only. The detail totals and the exclusion counts follow every filter. The
+    overview applies the same filters except the cost center selection, so it
+    lists every cost center in the profile, plus a "no cost center" line when
+    uncosted movements are present and not filtered away.
     """
     categories = {
         category.id: category
@@ -159,16 +176,25 @@ def build_cost_center_report(
         cost_center.id: cost_center
         for cost_center in session.execute(select(CostCenter)).scalars()
     }
-    movements = matching_transactions(session, filters)
+    filters = filters or TransactionFilter()
+    movements = matching_transactions(session, replace(filters, cost_center_ids=()))
+    selected_ids = (
+        {txn.id for txn in matching_transactions(session, filters)}
+        if filters.cost_center_ids
+        else None
+    )
 
     income: dict[str, dict[UUID | None, int]] = {}
     expense: dict[str, dict[UUID | None, int]] = {}
+    detail_income: dict[str, int] = {}
+    detail_expense: dict[str, int] = {}
     excluded = ExcludedMovements()
 
     for txn in movements:
+        selected = selected_ids is None or txn.id in selected_ids
         reason = exclusion_reason(txn)
         if reason is not None:
-            if _in_period(txn.operation_date, from_date, to_date):
+            if selected and _in_period(txn.operation_date, from_date, to_date):
                 excluded = excluded.count(reason)
             continue
         if txn.transaction_type == TransactionType.SAVINGS_INVESTMENT.value:
@@ -180,16 +206,18 @@ def build_cost_center_report(
         if amount == 0:
             continue
 
-        table = (
-            expense
-            if txn.transaction_type
-            in (TransactionType.EXPENSE.value, TransactionType.REFUND.value)
-            else income
+        is_expense = txn.transaction_type in (
+            TransactionType.EXPENSE.value,
+            TransactionType.REFUND.value,
         )
+        table = expense if is_expense else income
         by_center = table.setdefault(txn.currency_code, {})
         by_center[txn.cost_center_id] = by_center.get(txn.cost_center_id, 0) + amount
+        if selected:
+            detail = detail_expense if is_expense else detail_income
+            detail[txn.currency_code] = detail.get(txn.currency_code, 0) + amount
 
-    listed_ids = _listed_cost_centers(filters, cost_centers, income, expense)
+    listed_ids = _listed_cost_centers(cost_centers, income, expense)
     summaries = []
     for currency in sorted(set(income) | set(expense)):
         lines = [
@@ -205,6 +233,15 @@ def build_cost_center_report(
                 cost_centers.get(line.cost_center_id)
             )
         )
-        summaries.append(CostCenterSummary(currency_code=currency, lines=tuple(lines)))
+        summaries.append(
+            CostCenterSummary(
+                currency_code=currency,
+                detail=CostCenterTotals(
+                    income_minor=detail_income.get(currency, 0),
+                    expense_minor=detail_expense.get(currency, 0),
+                ),
+                lines=tuple(lines),
+            )
+        )
 
     return CostCenterReport(summaries=tuple(summaries), excluded=excluded)

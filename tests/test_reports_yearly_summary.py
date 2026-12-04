@@ -478,3 +478,16 @@ def test_available_years_spans_data_and_today(session: Session) -> None:
     assert options[0] <= first_year
     assert options[-1] >= last_proration_year
     assert default == last_proration_year
+
+
+def test_available_years_include_a_category_default_spread(session: Session) -> None:
+    """A category-default spread crossing into a later year keeps it selectable."""
+    account = _account(session)
+    yearly = _category_with_default(session, default_months=12)
+    payment_year = date.today().year + 1
+    _expense(session, account, yearly, -1200, month=12, year=payment_year)
+
+    options, default = available_years(session)
+
+    assert payment_year + 1 in options
+    assert default == payment_year + 1

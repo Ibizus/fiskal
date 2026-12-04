@@ -8,8 +8,6 @@ only renders the results and the CSV download buttons.
 
 from __future__ import annotations
 
-from datetime import date
-
 import streamlit as st
 from sqlalchemy.orm import Session
 
@@ -20,11 +18,7 @@ from fiskal.reports.cost_centers import (
     build_cost_center_report,
 )
 from fiskal.reports.csv_export import cost_center_csv, yearly_summary_csv
-from fiskal.reports.helpers import (
-    DATE_SHORTCUTS,
-    TransactionFilter,
-    date_range_shortcut,
-)
+from fiskal.reports.helpers import TransactionFilter
 from fiskal.reports.views import ReportView
 from fiskal.reports.yearly_summary import (
     CategoryMonthLine,
@@ -34,6 +28,11 @@ from fiskal.reports.yearly_summary import (
     build_yearly_report,
 )
 from fiskal.services import list_accounts, list_categories, list_cost_centers
+from fiskal.ui.filters import (
+    render_account_filter,
+    render_category_cost_center_filters,
+    render_period_filter,
+)
 from fiskal.ui.labels import (
     category_label,
     cost_center_label,
@@ -43,16 +42,6 @@ from fiskal.ui.labels import (
 from fiskal.ui.language import apply_profile_language
 from fiskal.ui.messages import show_flashes
 from fiskal.ui.session import open_session
-
-_DATE_SHORTCUT_OPTIONS = [None, "custom", *DATE_SHORTCUTS]
-
-
-def _date_shortcut_label(value: str | None) -> str:
-    if value is None:
-        return translate("transactions.date_shortcut.all")
-    if value == "custom":
-        return translate("transactions.date_shortcut.custom")
-    return translate(f"transactions.date_shortcut.{value}")
 
 
 def _render_view_selector() -> ReportView:
@@ -66,56 +55,15 @@ def _render_view_selector() -> ReportView:
 
 
 def _render_filters(session: Session) -> TransactionFilter:
-    accounts = list_accounts(session, active_only=False)
-    categories = list_categories(session, active_only=False)
-    cost_centers = list_cost_centers(session, active_only=False)
-    selected_accounts = st.multiselect(
-        translate("transactions.account"),
-        accounts,
-        format_func=lambda account: account.name,
-        key="reports_account",
+    selected_accounts = render_account_filter(
+        list_accounts(session, active_only=False), "reports"
     )
-    selected_categories = st.multiselect(
-        translate("transactions.category"),
-        categories,
-        format_func=category_label,
-        key="reports_category",
-    )
-    selected_cost_centers = st.multiselect(
-        translate("transactions.cost_center"),
-        cost_centers,
-        format_func=cost_center_label,
-        key="reports_cost_center",
-    )
+    categories, cost_centers = render_category_cost_center_filters(session, "reports")
     return TransactionFilter(
         account_ids=tuple(item.id for item in selected_accounts),
-        category_ids=tuple(item.id for item in selected_categories),
-        cost_center_ids=tuple(item.id for item in selected_cost_centers),
+        category_ids=tuple(item.id for item in categories),
+        cost_center_ids=tuple(item.id for item in cost_centers),
     )
-
-
-def _render_period() -> tuple[date | None, date | None]:
-    shortcut = st.selectbox(
-        translate("transactions.date_shortcut"),
-        _DATE_SHORTCUT_OPTIONS,
-        format_func=_date_shortcut_label,
-        key="reports_date_shortcut",
-    )
-    if shortcut == "custom":
-        from_date = st.date_input(
-            translate("transactions.date_from"),
-            value=None,
-            key="reports_date_from",
-        )
-        to_date = st.date_input(
-            translate("transactions.date_to"),
-            value=None,
-            key="reports_date_to",
-        )
-        return from_date, to_date
-    if shortcut in DATE_SHORTCUTS:
-        return date_range_shortcut(shortcut, date.today())
-    return None, None
 
 
 def _render_exclusions(excluded: ExcludedMovements) -> None:
@@ -225,20 +173,18 @@ def _render_cost_center_summary(
     cost_centers_by_id: dict,
     filters: TransactionFilter,
 ) -> None:
-    income = sum(line.income_minor for line in summary.lines)
-    expenses = sum(line.expense_minor for line in summary.lines)
     detail = _detail_label(cost_centers_by_id, filters)
     st.metric(
         f"{detail} · {translate('transactions.total_income')}",
-        format_minor(income, summary.currency_code),
+        format_minor(summary.detail.income_minor, summary.currency_code),
     )
     st.metric(
         f"{detail} · {translate('transactions.total_expenses')}",
-        format_minor(expenses, summary.currency_code),
+        format_minor(summary.detail.expense_minor, summary.currency_code),
     )
     st.metric(
         f"{detail} · {translate('transactions.total_balance')}",
-        format_minor(income + expenses, summary.currency_code),
+        format_minor(summary.detail.balance_minor, summary.currency_code),
     )
     rows = []
     for line in summary.lines:
@@ -265,7 +211,7 @@ def _render_cost_center_view(
     session: Session, view: ReportView, filters: TransactionFilter
 ) -> None:
     st.subheader(translate("reports.cost_center_view"))
-    from_date, to_date = _render_period()
+    from_date, to_date = render_period_filter("reports")
     report = build_cost_center_report(
         session,
         view=view,

@@ -18,6 +18,7 @@ from fiskal.reports.csv_export import (
     format_decimal,
     yearly_summary_csv,
 )
+from fiskal.reports.helpers import TransactionFilter
 from fiskal.reports.views import ReportView
 from fiskal.reports.yearly_summary import build_yearly_report
 from tests.support.factories import (
@@ -154,3 +155,35 @@ def test_cost_center_csv_has_income_expenses_and_balance(session: Session) -> No
     assert line[2] == "0.00"
     assert line[3] == format_decimal(expense)
     assert line[4] == format_decimal(expense)
+
+
+def test_cost_center_csv_lists_every_cost_center_under_a_filter(
+    session: Session,
+) -> None:
+    """Like the overview, the CSV keeps every cost center when one is chosen."""
+    account = _account(session)
+    home = _cost_center(session, key="costcenter.household")
+    personal = _cost_center(session, key="costcenter.personal")
+    food = _category(session, key="category.food")
+    for cost_center, amount in ((home, -1000), (personal, -2500)):
+        _transaction(
+            session,
+            account=account,
+            category=food,
+            cost_center=cost_center,
+            amount_minor=amount,
+            transaction_type=TransactionType.EXPENSE,
+            status=TransactionStatus.VALIDATED,
+            operation_date=date(2024, 3, 15),
+        )
+
+    report = build_cost_center_report(
+        session,
+        view=ReportView.CASH,
+        filters=TransactionFilter(cost_center_ids=(home.id,)),
+    )
+    rows = _rows(cost_center_csv(session, report))
+
+    by_name = {row[0]: row for row in rows[1:]}
+    assert set(by_name) == {"Household", "Personal"}
+    assert by_name["Personal"][3] == format_decimal(-2500)

@@ -199,32 +199,36 @@ def test_period_restricts_the_movements_counted(session: Session) -> None:
     assert line.expense_minor == in_period
 
 
-def test_filters_apply_to_the_cost_center_view(session: Session) -> None:
-    """The cost center filter narrows the overview to the chosen centers."""
+def test_cost_center_filter_narrows_detail_but_not_overview(
+    session: Session,
+) -> None:
+    """The cost center filter drives the detail; the overview lists them all."""
     account = _account(session)
     home = _cost_center(session, key="costcenter.household")
     car = _cost_center(session, key="costcenter.personal")
     food = _expense_category(session)
     home_expense = -1000
-    _transaction(
-        session,
-        account=account,
-        category=food,
-        cost_center=home,
-        amount_minor=home_expense,
-        transaction_type=TransactionType.EXPENSE,
-        status=TransactionStatus.VALIDATED,
-        operation_date=date(2024, 3, 15),
-    )
+    car_expense = -2000
+    for cost_center, amount in ((home, home_expense), (car, car_expense)):
+        _transaction(
+            session,
+            account=account,
+            category=food,
+            cost_center=cost_center,
+            amount_minor=amount,
+            transaction_type=TransactionType.EXPENSE,
+            status=TransactionStatus.VALIDATED,
+            operation_date=date(2024, 3, 15),
+        )
     _transaction(
         session,
         account=account,
         category=food,
         cost_center=car,
-        amount_minor=-2000,
+        amount_minor=-300,
         transaction_type=TransactionType.EXPENSE,
-        status=TransactionStatus.VALIDATED,
-        operation_date=date(2024, 3, 15),
+        status=TransactionStatus.PENDING,
+        operation_date=date(2024, 3, 16),
     )
 
     report = build_cost_center_report(
@@ -235,10 +239,54 @@ def test_filters_apply_to_the_cost_center_view(session: Session) -> None:
         filters=TransactionFilter(cost_center_ids=(home.id,)),
     )
 
-    ids = {line.cost_center_id for line in report.summaries[0].lines}
-    assert ids == {home.id}
-    line = _line_by_center(report.summaries[0].lines, home.id)
-    assert line.expense_minor == home_expense
+    summary = report.summaries[0]
+    assert summary.detail.expense_minor == home_expense
+    assert summary.detail.income_minor == 0
+    assert summary.detail.balance_minor == home_expense
+    ids = {line.cost_center_id for line in summary.lines}
+    assert ids == {home.id, car.id}
+    assert _line_by_center(summary.lines, home.id).expense_minor == home_expense
+    assert _line_by_center(summary.lines, car.id).expense_minor == car_expense
+    assert report.excluded.total == 0
+
+
+def test_catalog_filters_other_than_cost_center_apply_to_the_overview(
+    session: Session,
+) -> None:
+    """Account and category filters still narrow the overview."""
+    account = _account(session)
+    home = _cost_center(session, key="costcenter.household")
+    car = _cost_center(session, key="costcenter.personal")
+    food = _expense_category(session)
+    housing = _expense_category(session, key="category.housing")
+    food_expense = -1000
+    for cost_center, category, amount in (
+        (home, food, food_expense),
+        (car, housing, -2000),
+    ):
+        _transaction(
+            session,
+            account=account,
+            category=category,
+            cost_center=cost_center,
+            amount_minor=amount,
+            transaction_type=TransactionType.EXPENSE,
+            status=TransactionStatus.VALIDATED,
+            operation_date=date(2024, 3, 15),
+        )
+
+    report = build_cost_center_report(
+        session,
+        view=ReportView.CASH,
+        from_date=YEAR_START,
+        to_date=YEAR_END,
+        filters=TransactionFilter(category_ids=(food.id,), cost_center_ids=(car.id,)),
+    )
+
+    summary = report.summaries[0]
+    assert summary.detail.expense_minor == 0
+    assert _line_by_center(summary.lines, home.id).expense_minor == food_expense
+    assert _line_by_center(summary.lines, car.id).expense_minor == 0
 
 
 def test_savings_movements_are_not_part_of_the_cost_center_view(

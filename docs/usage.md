@@ -536,7 +536,10 @@ the savings block, never as an expense.
 
 Choose a period (by default all dates). The page shows, for the chosen cost
 centers, the income, expenses and balance, and below them an overview of every
-cost center with the same three figures.
+cost center with the same three figures. The cost center filter narrows only
+the figures at the top; the overview keeps listing every cost center so you can
+compare them, while the account and category filters, the period and the view
+apply to both.
 
 *Worked example.* You rent out a flat, so you have a *Flat A* cost center. With
 period *This year*, *Flat A* shows the rent you received as income, the
@@ -546,8 +549,10 @@ and *Household* side by side so you can compare them.
 
 ### CSV export
 
-Both reports have a **Download CSV** button that downloads exactly what is
-shown, respecting the chosen filters and view. Amounts are plain decimals with
+Both reports have a **Download CSV** button that downloads what is shown,
+respecting the chosen filters and view. The cost-center CSV holds the overview,
+one row per cost center and currency, so like the overview it lists every cost
+center whatever the cost center filter. Amounts are plain decimals with
 the currency in its own column and English headers, so the file is independent
 of the interface language.
 
