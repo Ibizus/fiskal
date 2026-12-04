@@ -46,16 +46,23 @@ The working pages:
   above and the guided **By concept** view, meant for classifying years of
   imported history in blocks (see below).
 - **Transactions** — list transactions with filters for account, type, status,
-  category, cost center, fixed or variable (taken from the category) and a
-  text search over the description and counterparty. The filters combine, and
-  the description of the chosen category and cost center is shown under them. The status filter
-  has a **Validated by rule** option to review what your rules validated
-  automatically; there you can send a movement back to the Validate queue. To
-  correct one, send it back and validate it again: it then stays manual. Only the 500 most
-  recent matching movements are shown; the page says when that limit is hit.
-  The page also creates manual entries and offers full editing and deletion
-  for manual and template-generated rows; see *Manual entries, recurring
-  templates and the cash account* below.
+  category, cost center, fixed or variable (taken from the category), income
+  source and a text search over the description and counterparty. Account,
+  category and cost center accept several values at once: values inside one
+  filter combine as OR, different filters combine as AND, and leaving a filter
+  empty means no restriction. Unclassified movements appear only while the
+  category and cost center filters are empty. An operation-date range (from
+  and to, both inclusive) has shortcuts for this month, last month, this year
+  and last year. Totals for the whole filtered result — number of movements,
+  income, expenses and balance — are shown above the table, not only for the
+  rows on screen. The status filter has a **Validated by rule** option to
+  review what your rules validated automatically; there you can send a
+  movement back to the Validate queue. To correct one, send it back and
+  validate it again: it then stays manual. Only the 500 most recent matching
+  movements are shown; the page says when that limit is hit, while the totals
+  keep covering the whole result. The page also creates manual entries and
+  offers full editing and deletion for manual and template-generated rows; see
+  *Manual entries, recurring templates and the cash account* below.
 - **Settings** — configure the application from the interface, in sections
   picked at the top of the page; the selected section stays open after a save.
   *Cost centers*: create one (for example one per rental property), rename it,
@@ -84,6 +91,16 @@ The working pages:
 - **Language** — the sidebar selector switches the interface between English
   and Spanish and remembers the choice in the profile database (never in the
   repository). Without a saved choice the interface is in English.
+
+*Worked example — all rental income in a given year.* To answer "everything
+earned from rentals in 2024", open **Transactions**, set **Period** to
+*Custom range* with **From** 2024-01-01 and **To** 2024-12-31 (or use the
+*This year* / *Last year* shortcut when the year you want is the current or
+previous one), and set **Income source** to *Rental*. Leave the account,
+category, cost center and other filters empty. The totals above the table then
+show the movements and the rental income for the whole year, even when you
+created more than one rental category and even when the table shows only the
+most recent 500 movements.
 
 Until you create your own cost center, the Validate page shows a notice with a
 link to Settings. There is no onboarding wizard.
@@ -378,8 +395,8 @@ labor income (work plus benefits), rental income and other inflows (gifts and
 one-offs). Earned income is labor plus rental; other inflows are not income and
 only help the cash balance, so they never count in earned income. All amounts
 are integer minor units. Income without a category, or in a category without an
-income source, counts as other inflows. Splitting rental income by property
-share stays in the future tax module.
+income source, counts as other inflows. Rental income is not split by property
+share; use the Transactions filters instead.
 
 An existing profile is not migrated: seeding adds the new work, benefit, rental
 and other income categories next to the old single income category, which

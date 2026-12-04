@@ -31,13 +31,17 @@ keep transactions, and report by category and cost center.
    are configurable from the interface. Follow-ups: detector thresholds,
    accounts editing.
 8. Transactions page with filters (account, type, status, category, cost
-   center, fixed or variable, and text search), manual entries (create, full
+   center, fixed or variable, income source, an operation-date range with
+   month and year shortcuts, and text search; account, category and cost
+   center accept several values at once), manual entries (create, full
    edit, delete after confirmation) and recurring templates managed from
    Settings (create, edit, deactivate, reactivate; generated monthly
-   movements are caught up idempotently when the app opens). Cost centers
-   and categories have an optional description editable in Settings.
-   Follow-ups: apply the same filters to the reports once they exist,
-   per-language names for items the owner creates, subcategories,
+   movements are caught up idempotently when the app opens). The page shows
+   totals (number of movements, income, expenses and balance) for the whole
+   filtered result. Cost centers and categories have an optional description
+   editable in Settings.
+   Follow-ups: CSV export, applying the same filters to the reports once they
+   exist, per-language names for items the owner creates, subcategories,
    variable-amount templates, automatic duplicate detection between templates
    and bank movements, the full transaction editor for imported rows, month
    close and reports.

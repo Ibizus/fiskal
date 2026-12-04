@@ -373,7 +373,8 @@ refunds, netted against their category.
 This is implemented as an optional income source attribute on income categories
 (work, benefit, rental, other). The neutral seed splits the single income
 category into work, benefit, rental and other categories. Splitting rental income by
-property share stays in the future tax module.
+property share was discarded: the owner's accounts hold the full amounts and the
+Transactions filters cover the need.
 
 ## Screens
 
@@ -389,7 +390,13 @@ Six Streamlit pages in the core:
 3. **Transactions**: filterable table; manual entries (create, full edit,
    delete after confirmation); default view merges all accounts, with a filter
    for one or several accounts. Further filters: type, status, category, cost
-   center, fixed or variable (from the category) and text; all combine. Full
+   center, fixed or variable (from the category), income source (from the
+   category) and text. Account, category and cost center accept several values
+   at once (OR inside one filter, AND across filters), and an operation-date
+   range with this-month, last-month, this-year and last-year shortcuts.
+   Totals for the whole filtered result — number of movements, income,
+   expenses and balance — are shown above the table. Unclassified movements
+   match only while the category and cost center filters are empty. Full
    editing and deletion apply only to manual and template-generated rows;
    imported bank data stays immutable (ADR 0007).
 4. **Overview**: current month against the 12-month average; default view merges
