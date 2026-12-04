@@ -512,7 +512,10 @@ A category can define a default number of proration months under **Settings →
 Categories**, and the proration period can also be set per transaction. A
 movement without a period and whose category has no default stays whole on its
 date in both views. A movement whose category has a default number of months
-is spread over that many months starting on the month it was paid.
+is spread over that many months. By default the spread starts in the month it
+was paid; a category can instead choose to start it at the beginning of the
+calendar year of the payment, so an annual cost paid in June falls inside that
+natural year instead of running from June to the next May.
 
 *Worked example — an annual insurance.* You pay 120.00 EUR in January for a
 year of home insurance, and set its proration period to the twelve months from
@@ -522,6 +525,13 @@ December, so each month shows the cost of the insurance it actually used. The
 remainder, when an amount does not divide evenly, is added one cent at a time
 to the earliest months, so the months always add back to the exact original
 amount.
+
+*Worked example — calendar-year anchoring.* The same 120.00 insurance is paid
+in June and its category has twelve default proration months anchored to the
+calendar year. Its **real-cost** view spreads the 120.00 over January to
+December of the payment's year (10.00 a month), even though the cash left your
+account in June. A movement with its own proration period always keeps that
+period and ignores the category's anchor.
 
 ### Yearly summary
 

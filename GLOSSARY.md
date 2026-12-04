@@ -150,7 +150,7 @@ _Avoid_: Locked period, finalized.
 
 **Proration**:
 Spreading a single transaction's amount evenly across several months, starting
-from its date.
+from its date or from the start of its calendar year.
 _Avoid_: Amortization, split.
 
 **Cash view**:

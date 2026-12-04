@@ -175,7 +175,8 @@ Main tables (field names match the v1 schema):
 - **categories**: id, `name_key`, optional `custom_name`, optional `description`, `kind` (income or
   expense), `nature` (fixed / variable), optional `income_source` (work /
   benefit / rental / other; only meaningful for income categories),
-  `default_proration_months`, `is_active`.
+  `default_proration_months`, `proration_anchor` (payment month or calendar
+  year), `is_active`.
 - **rules**: id, priority, condition on the normalized description
   ("contains" by default, optional regex advanced mode), optional amount range,
   optional day-of-month range, type, cost center, category, optional person,
@@ -334,9 +335,14 @@ Cross-cutting business rules:
   refund that nets against its category in the month it arrives. It is not
   linked to the original expense.
 - **Proration**: a category can define a default number of proration months;
-  the period can also be edited per transaction. A prorated transaction is spread
-  evenly across months in the real-cost view and shown whole on its date in the
-  cash view.
+  the period can also be edited per transaction. The default period starts in
+  the payment month, or, per category, at the start of the calendar year of
+  the payment, so an annual cost paid mid-year stays inside its natural year
+  for accounting. In both cases the period still spans the category's default
+  number of months; only its start moves. A movement with its own proration
+  period keeps that period unchanged. A prorated transaction is spread evenly
+  across months in the real-cost view and shown whole on its date in the cash
+  view.
 - **Recurring templates**: generated on the configured day each month, for
   example a meal-voucher income and its matching expense. Generation happens
   once per browser session when the app opens, and right after a template is
@@ -427,15 +433,15 @@ Six Streamlit pages in the core:
 6. **Settings**: rules, cost centers, categories, recurring templates,
    accounts, language. Implemented so far: cost centers (create, rename,
    deactivate, reactivate), categories (kind, fixed or variable, income
-   source, default proration months), rules (list, edit, deactivate,
-   reactivate; changes reclassify only pending movements), recurring templates
-   (create, edit, deactivate, reactivate; never delete) and the interface
-   language. Language is stored in a `profile_settings` key-value table of the
-   profile database and applied to every page; it defaults to English when
-   unset. User-created items store a plain `custom_name`; default items keep a
-   translation key and an optional `custom_name` that wins when present.
-   Items are never deleted, only deactivated. Accounts editing and detector
-   thresholds remain to be built.
+   source, default proration months, proration anchor), rules (list, edit,
+   deactivate, reactivate; changes reclassify only pending movements),
+   recurring templates (create, edit, deactivate, reactivate; never delete)
+   and the interface language. Language is stored in a `profile_settings`
+   key-value table of the profile database and applied to every page; it
+   defaults to English when unset. User-created items store a plain
+   `custom_name`; default items keep a translation key and an optional
+   `custom_name` that wins when present. Items are never deleted, only
+   deactivated. Accounts editing and detector thresholds remain to be built.
 
 ## Reports
 
@@ -459,8 +465,10 @@ months from its proration start month through its end month inclusive, using
 integer arithmetic with the remainder distributed to the earliest months so the
 months always add back to the exact amount (ADR 0001). A movement without a
 period but whose category has a default number of proration months is spread
-over that many months starting on its operation month; a movement with no
-period and no default stays whole on its date in both views.
+over that many months starting on its operation month by default; a category
+can instead anchor the default spread to the calendar year, so the period
+starts in January of the payment's year. A movement with no period and no
+default stays whole on its date in both views.
 
 The reports count cash-account movements, manual entries and
 template-generated entries as real spending, and exclude internal transfers,

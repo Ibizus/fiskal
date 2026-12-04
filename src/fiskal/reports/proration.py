@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from fiskal.db.models import Category, Transaction
+from fiskal.domain.enums import ProrationAnchor
 
 MONTHS_IN_YEAR = 12
 
@@ -79,8 +80,10 @@ def proration_months(
 
     A complete explicit period (both ``proration_start_date`` and
     ``proration_end_date``) wins. Otherwise a movement with no period at all
-    follows its category's ``default_proration_months``, starting on the month
-    of its operation date. A partially set period counts as no period and stays
+    follows its category's ``default_proration_months``. The period starts in
+    the month of its operation date when the category anchors proration to the
+    payment month, or in January of the operation date's year when it anchors
+    to the calendar year. A partially set period counts as no period and stays
     whole on its date, as does a movement whose category has no default.
     """
     if txn.proration_start_date is not None and txn.proration_end_date is not None:
@@ -93,7 +96,10 @@ def proration_months(
         and category is not None
         and category.default_proration_months
     ):
-        start = month_of(txn.operation_date)
+        if category.proration_anchor == ProrationAnchor.CALENDAR_YEAR.value:
+            start = Month(txn.operation_date.year, 1)
+        else:
+            start = month_of(txn.operation_date)
         return month_range(
             start, shift_month(start, category.default_proration_months - 1)
         )

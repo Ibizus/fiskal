@@ -11,7 +11,12 @@ import pytest
 from sqlalchemy.orm import Session
 
 from fiskal.db.models import Category
-from fiskal.domain.enums import CategoryKind, CategoryNature, TransactionStatus
+from fiskal.domain.enums import (
+    CategoryKind,
+    CategoryNature,
+    ProrationAnchor,
+    TransactionStatus,
+)
 from fiskal.reports.proration import (
     Month,
     month_of,
@@ -93,12 +98,18 @@ def test_month_range_inclusive() -> None:
     )
 
 
-def _category_with_default(session: Session, *, default_months: int | None) -> Category:
+def _category_with_default(
+    session: Session,
+    *,
+    default_months: int | None,
+    anchor: ProrationAnchor = ProrationAnchor.PAYMENT_MONTH,
+) -> Category:
     category = Category(
         name_key="category.housing",
         kind=CategoryKind.EXPENSE.value,
         nature=CategoryNature.FIXED.value,
         default_proration_months=default_months,
+        proration_anchor=anchor.value,
     )
     session.add(category)
     session.commit()
@@ -139,6 +150,69 @@ def test_proration_months_falls_back_to_category_default(session: Session) -> No
     months = proration_months(txn, category)
 
     assert months == (Month(2024, 3), Month(2024, 4), Month(2024, 5))
+
+
+def test_proration_months_anchors_to_the_calendar_year(session: Session) -> None:
+    """A calendar-year anchor starts the default spread in January."""
+    account = _account(session)
+    category = _category_with_default(
+        session, default_months=12, anchor=ProrationAnchor.CALENDAR_YEAR
+    )
+    txn = _transaction(
+        session,
+        account=account,
+        category=category,
+        status=TransactionStatus.VALIDATED,
+        operation_date=date(2024, 6, 10),
+    )
+
+    months = proration_months(txn, category)
+
+    assert months == month_range(Month(2024, 1), Month(2024, 12))
+
+
+def test_proration_months_anchor_keeps_the_category_month_count(
+    session: Session,
+) -> None:
+    """The anchor changes the start only; the month count stays the default."""
+    account = _account(session)
+    category = _category_with_default(
+        session, default_months=3, anchor=ProrationAnchor.CALENDAR_YEAR
+    )
+    txn = _transaction(
+        session,
+        account=account,
+        category=category,
+        status=TransactionStatus.VALIDATED,
+        operation_date=date(2024, 6, 10),
+    )
+
+    months = proration_months(txn, category)
+
+    assert months == (Month(2024, 1), Month(2024, 2), Month(2024, 3))
+
+
+def test_proration_months_explicit_period_overrides_calendar_anchor(
+    session: Session,
+) -> None:
+    """A complete explicit period wins over a calendar-year anchor."""
+    account = _account(session)
+    category = _category_with_default(
+        session, default_months=12, anchor=ProrationAnchor.CALENDAR_YEAR
+    )
+    txn = _transaction(
+        session,
+        account=account,
+        category=category,
+        status=TransactionStatus.VALIDATED,
+        operation_date=date(2024, 6, 10),
+        proration_start_date=date(2024, 7, 1),
+        proration_end_date=date(2024, 9, 30),
+    )
+
+    months = proration_months(txn, category)
+
+    assert months == (Month(2024, 7), Month(2024, 8), Month(2024, 9))
 
 
 def test_proration_months_partial_period_stays_whole(session: Session) -> None:

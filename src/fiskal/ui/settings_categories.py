@@ -13,7 +13,12 @@ from fiskal.classification import (
     update_category,
 )
 from fiskal.db.models import Category
-from fiskal.domain.enums import CategoryKind, CategoryNature, IncomeSource
+from fiskal.domain.enums import (
+    CategoryKind,
+    CategoryNature,
+    IncomeSource,
+    ProrationAnchor,
+)
 from fiskal.i18n import translate
 from fiskal.services import list_categories
 from fiskal.ui.forms import FormValueError, format_optional_int, parse_optional_int
@@ -23,6 +28,7 @@ from fiskal.ui.messages import flash
 _KINDS = [member.value for member in CategoryKind]
 _NATURES = [member.value for member in CategoryNature]
 _SOURCES = [member.value for member in IncomeSource]
+_ANCHORS = [member.value for member in ProrationAnchor]
 
 
 def _spec_from_inputs(prefix: str, category: Category | None) -> CategorySpec | None:
@@ -76,12 +82,24 @@ def _spec_from_inputs(prefix: str, category: Category | None) -> CategorySpec | 
     except FormValueError:
         st.error(translate("settings.invalid_number"))
         return None
+    anchor_value = category.proration_anchor if category else _ANCHORS[0]
+    if anchor_value not in _ANCHORS:
+        anchor_value = _ANCHORS[0]
+    anchor = st.selectbox(
+        translate("settings.proration_anchor"),
+        _ANCHORS,
+        index=_ANCHORS.index(anchor_value),
+        format_func=lambda value: translate(f"settings.proration_anchor.{value}"),
+        help=translate("settings.proration_anchor_help"),
+        key=f"{prefix}_anchor",
+    )
     return CategorySpec(
         name=name,
         kind=kind,
         nature=nature,
         income_source=source if kind == CategoryKind.INCOME.value else None,
         default_proration_months=months,
+        proration_anchor=anchor,
         description=description,
     )
 

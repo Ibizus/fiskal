@@ -76,6 +76,19 @@ class IncomeSource(StrEnum):
     OTHER = "other"
 
 
+class ProrationAnchor(StrEnum):
+    """Where a category's default proration period starts.
+
+    ``payment_month`` starts the spread in the month the movement was paid
+    (the original behaviour). ``calendar_year`` starts it in January of the
+    year the movement was paid, so an annual cost stays inside its natural
+    calendar year for accounting.
+    """
+
+    PAYMENT_MONTH = "payment_month"
+    CALENDAR_YEAR = "calendar_year"
+
+
 class GroupDirection(StrEnum):
     """Which side of the books a guided-mode group of movements is on.
 

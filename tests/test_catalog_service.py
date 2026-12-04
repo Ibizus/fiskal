@@ -21,7 +21,7 @@ from fiskal.classification import (
     update_cost_center,
 )
 from fiskal.db.models import Category, CostCenter
-from fiskal.domain.enums import CategoryKind
+from fiskal.domain.enums import CategoryKind, ProrationAnchor
 from fiskal.domain.seed import DEFAULT_CATEGORIES, DEFAULT_COST_CENTERS
 from fiskal.i18n import translate
 from fiskal.ui.labels import (
@@ -49,6 +49,7 @@ def _spec(**overrides: object) -> CategorySpec:
         "nature": "variable",
         "income_source": None,
         "default_proration_months": None,
+        "proration_anchor": ProrationAnchor.PAYMENT_MONTH,
     }
     values.update(overrides)
     return CategorySpec(**values)  # type: ignore[arg-type]
@@ -190,7 +191,21 @@ def test_create_expense_category(session: Session) -> None:
     assert created.nature == "fixed"
     assert created.income_source is None
     assert created.default_proration_months == YEAR_MONTHS
+    assert created.proration_anchor == ProrationAnchor.PAYMENT_MONTH.value
     assert category_label(created) == "Property A taxes"
+
+
+def test_create_category_with_calendar_year_anchor(session: Session) -> None:
+    """A category can anchor its default proration to the calendar year."""
+    created = create_category(
+        session,
+        _spec(
+            default_proration_months=12,
+            proration_anchor=ProrationAnchor.CALENDAR_YEAR,
+        ),
+    )
+
+    assert created.proration_anchor == ProrationAnchor.CALENDAR_YEAR.value
 
 
 def test_create_income_category_needs_source(session: Session) -> None:
@@ -221,6 +236,7 @@ def test_expense_category_drops_income_source(session: Session) -> None:
         {"nature": "bogus"},
         {"default_proration_months": 0},
         {"default_proration_months": -3},
+        {"proration_anchor": "bogus"},
     ],
 )
 def test_create_category_rejects_invalid_input(
@@ -250,12 +266,18 @@ def test_update_category_edits_fields(session: Session) -> None:
     update_category(
         session,
         created.id,
-        _spec(name="Property A costs", nature="fixed", default_proration_months=6),
+        _spec(
+            name="Property A costs",
+            nature="fixed",
+            default_proration_months=6,
+            proration_anchor=ProrationAnchor.CALENDAR_YEAR,
+        ),
     )
 
     assert category_label(created) == "Property A costs"
     assert created.nature == "fixed"
     assert created.default_proration_months == HALF_YEAR_MONTHS
+    assert created.proration_anchor == ProrationAnchor.CALENDAR_YEAR.value
 
 
 def test_update_seed_category_without_rename_keeps_key(session: Session) -> None:
