@@ -57,7 +57,7 @@ These depend on the core but are not part of it.
   split each loan settlement into interest and capital.
 - **Rental and tax report**: country-specific tax rules and a report for the
   tax adviser. Per-property views come from the Transactions filters (a cost
-  center plus a period), so the core keeps no ownership shares.
+  center plus a period); no ownership shares are kept anywhere.
 
 ## Later items
 
@@ -76,8 +76,8 @@ These depend on the core but are not part of it.
 - Fuel tracking as a product feature. Fuel is an ordinary expense category;
   per-vehicle fuel logs, EUR/km and l/100 km belong to a separate future
   project.
-- Owner shares and country tax rules in the core; the optional rental and tax
-  module covers them.
+- Country tax rules in the core; the optional rental and tax module covers
+  them.
 - Ownership percentages per cost center and cost center groups: discarded,
   because the owner's accounts already hold the full amounts and the
   Transactions filters cover grouping and personal tax-style views.
