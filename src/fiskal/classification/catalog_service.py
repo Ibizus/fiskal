@@ -20,7 +20,12 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from fiskal.db.models import Account, Category, CostCenter, Rule, Transaction
-from fiskal.domain.enums import CategoryKind, CategoryNature, IncomeSource
+from fiskal.domain.enums import (
+    CategoryKind,
+    CategoryNature,
+    IncomeSource,
+    ProrationAnchor,
+)
 from fiskal.i18n import SUPPORTED_LOCALES, translate
 
 MAX_NAME_LENGTH = 255
@@ -54,6 +59,7 @@ class CategorySpec:
     nature: CategoryNature | str
     income_source: IncomeSource | str | None
     default_proration_months: int | None
+    proration_anchor: ProrationAnchor | str = ProrationAnchor.PAYMENT_MONTH.value
     description: str | None = None
 
 
@@ -238,7 +244,7 @@ def has_owner_cost_center(session: Session) -> bool:
 
 def _validated_category_fields(
     spec: CategorySpec,
-) -> tuple[str, CategoryKind, CategoryNature, str | None, int | None]:
+) -> tuple[str, CategoryKind, CategoryNature, str | None, int | None, ProrationAnchor]:
     name = _clean_name(spec.name)
     try:
         kind = CategoryKind(spec.kind)
@@ -254,12 +260,16 @@ def _validated_category_fields(
     months = spec.default_proration_months
     if months is not None and months <= 0:
         raise CatalogError("settings.error.proration_months_positive")
-    return name, kind, nature, source, months
+    try:
+        anchor = ProrationAnchor(spec.proration_anchor)
+    except ValueError as exc:
+        raise CatalogError("settings.error.invalid_choice") from exc
+    return name, kind, nature, source, months, anchor
 
 
 def create_category(session: Session, spec: CategorySpec) -> Category:
     """Create an active category from ``spec``; nothing is written when invalid."""
-    name, kind, nature, source, months = _validated_category_fields(spec)
+    name, kind, nature, source, months, anchor = _validated_category_fields(spec)
     description = _clean_description(spec.description)
     _ensure_unique(_category_rows(session), name, own_id=None)
     category = Category(
@@ -269,6 +279,7 @@ def create_category(session: Session, spec: CategorySpec) -> Category:
         nature=nature.value,
         income_source=source,
         default_proration_months=months,
+        proration_anchor=anchor.value,
         is_active=True,
     )
     session.add(category)
@@ -298,7 +309,7 @@ def update_category(
     because it would invalidate their classification.
     """
     category = _get_category(session, category_id)
-    name, kind, nature, source, months = _validated_category_fields(spec)
+    name, kind, nature, source, months, anchor = _validated_category_fields(spec)
     description = _clean_description(spec.description)
     _ensure_unique(_category_rows(session), name, own_id=category_id)
     if kind.value != category.kind and _category_is_used(session, category_id):
@@ -308,6 +319,7 @@ def update_category(
     category.nature = nature.value
     category.income_source = source
     category.default_proration_months = months
+    category.proration_anchor = anchor.value
     category.description = description
     session.commit()
     return category

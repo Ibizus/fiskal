@@ -33,6 +33,7 @@ from fiskal.domain.enums import (
     CategoryNature,
     ClassificationOrigin,
     IncomeSource,
+    ProrationAnchor,
     RuleMatchMode,
     RuleOrigin,
     TransactionStatus,
@@ -70,6 +71,10 @@ def _rule_origin_values() -> tuple[str, ...]:
 
 def _income_source_values() -> tuple[str, ...]:
     return tuple(member.value for member in IncomeSource)
+
+
+def _proration_anchor_values() -> tuple[str, ...]:
+    return tuple(member.value for member in ProrationAnchor)
 
 
 def _recurring_type_values() -> tuple[str, ...]:
@@ -176,6 +181,11 @@ class Category(Base):
     nature: Mapped[str] = mapped_column(String(10))
     income_source: Mapped[str | None] = mapped_column(String(10))
     default_proration_months: Mapped[int | None] = mapped_column(Integer)
+    proration_anchor: Mapped[str] = mapped_column(
+        String(20),
+        default=ProrationAnchor.PAYMENT_MONTH.value,
+        server_default=ProrationAnchor.PAYMENT_MONTH.value,
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     __table_args__ = (
@@ -194,6 +204,10 @@ class Category(Base):
         CheckConstraint(
             f"income_source IN {_income_source_values()}",
             name="ck_categories_income_source",
+        ),
+        CheckConstraint(
+            f"proration_anchor IN {_proration_anchor_values()}",
+            name="ck_categories_proration_anchor",
         ),
         CheckConstraint(
             "default_proration_months IS NULL OR default_proration_months > 0",

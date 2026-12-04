@@ -48,8 +48,9 @@ keep transactions, and report by category and cost center.
 9. Reports and proration (cash view vs real-cost view). The yearly summary
    and the cost-center view are done, each with a cash versus real-cost
    selector, the Transactions filters, proration and CSV export; the income
-   view page is the remaining part. The recurring-charge report belongs to
-   task 10, not here.
+   view page is the remaining part. Proration is per category by default,
+   anchored to the payment month or to the calendar year of the payment. The
+   recurring-charge report belongs to task 10, not here.
 10. Month close, recurring-charge detector and manual backup.
 11. User documentation and usability test.
 

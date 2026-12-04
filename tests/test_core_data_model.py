@@ -720,7 +720,7 @@ def test_upgrade_populated_profile_from_previous_revision(tmp_path: Path) -> Non
     _run_alembic(db_path, "upgrade", "head")
 
     current = _run_alembic(db_path, "current")
-    assert "c4e7f2a1b9d8 (head)" in current.stdout
+    assert "93316a18c876 (head)" in current.stdout
     _run_alembic(db_path, "check")
     with make_engine(f"sqlite:///{db_path}").connect() as connection:
         rule_category = connection.exec_driver_sql(
@@ -762,7 +762,7 @@ def test_downgrade_without_rule_validated_rows_drops_marker(tmp_path: Path) -> N
     _run_alembic(db_path, "downgrade", "-1")
     _run_alembic(db_path, "upgrade", "head")
 
-    assert "c4e7f2a1b9d8 (head)" in _run_alembic(db_path, "current").stdout
+    assert "93316a18c876 (head)" in _run_alembic(db_path, "current").stdout
     _run_alembic(db_path, "check")
 
 
@@ -983,9 +983,78 @@ def test_entries_downgrade_with_data_is_refused(
     seed(session)
     session.close()
 
-    result = _run_alembic(db_path, "downgrade", "-1", check=False)
+    result = _run_alembic(db_path, "downgrade", _BEFORE_ENTRIES_REVISION, check=False)
 
     assert result.returncode != 0
     assert expected in result.stderr
     current = _run_alembic(db_path, "current")
     assert _ENTRIES_REVISION in current.stdout
+
+
+_PRORATION_ANCHOR_REVISION = "93316a18c876"
+_BEFORE_PRORATION_ANCHOR_REVISION = "c4e7f2a1b9d8"
+
+
+def test_proration_anchor_migration_round_trip(tmp_path: Path) -> None:
+    """The proration-anchor column appears on upgrade and drops cleanly."""
+    db_path = tmp_path / "anchor.db"
+    _run_alembic(db_path, "upgrade", "head")
+    assert "proration_anchor" in _columns(db_path, "categories")
+
+    _run_alembic(db_path, "downgrade", _BEFORE_PRORATION_ANCHOR_REVISION)
+    assert "proration_anchor" not in _columns(db_path, "categories")
+
+    _run_alembic(db_path, "upgrade", "head")
+    _run_alembic(db_path, "check")
+
+
+def test_proration_anchor_upgrade_preserves_existing_categories(
+    tmp_path: Path,
+) -> None:
+    """Existing categories keep the payment-month anchor after the upgrade."""
+    db_path = tmp_path / "anchor-existing.db"
+    _run_alembic(db_path, "upgrade", _BEFORE_PRORATION_ANCHOR_REVISION)
+    category_id = uuid4().hex
+    engine = make_engine(f"sqlite:///{db_path}")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO categories (id, name_key, kind, nature, "
+            "default_proration_months, is_active) VALUES (?, 'category.housing', "
+            "'expense', 'fixed', 12, 1)",
+            (category_id,),
+        )
+    engine.dispose()
+
+    _run_alembic(db_path, "upgrade", "head")
+
+    with make_engine(f"sqlite:///{db_path}").connect() as connection:
+        anchor = connection.exec_driver_sql(
+            "SELECT proration_anchor FROM categories WHERE id = ?", (category_id,)
+        ).scalar()
+    assert anchor == "payment_month"
+    _run_alembic(db_path, "check")
+
+
+def test_proration_anchor_downgrade_with_calendar_year_is_refused(
+    tmp_path: Path,
+) -> None:
+    """Downgrading cannot discard a category's calendar-year anchor choice."""
+    db_path = tmp_path / "anchor-guard.db"
+    _run_alembic(db_path, "upgrade", "head")
+    category_id = uuid4().hex
+    with make_engine(f"sqlite:///{db_path}").begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO categories (id, name_key, kind, nature, "
+            "default_proration_months, proration_anchor, is_active) VALUES (?, "
+            "'category.housing', 'expense', 'fixed', 12, 'calendar_year', 1)",
+            (category_id,),
+        )
+
+    result = _run_alembic(
+        db_path, "downgrade", _BEFORE_PRORATION_ANCHOR_REVISION, check=False
+    )
+
+    assert result.returncode != 0
+    assert "calendar-year proration anchor" in result.stderr
+    current = _run_alembic(db_path, "current")
+    assert _PRORATION_ANCHOR_REVISION in current.stdout

@@ -13,6 +13,7 @@ from fiskal.db.models import Category, CostCenter
 from fiskal.domain.enums import (
     CategoryKind,
     CategoryNature,
+    ProrationAnchor,
     TransactionStatus,
     TransactionType,
 )
@@ -37,12 +38,18 @@ def _income_category(session: Session, key: str = "category.income.work") -> Cat
     return _category(session, key=key, kind=CategoryKind.INCOME, income_source="work")
 
 
-def _category_with_default(session: Session, *, default_months: int | None) -> Category:
+def _category_with_default(
+    session: Session,
+    *,
+    default_months: int | None,
+    anchor: ProrationAnchor = ProrationAnchor.PAYMENT_MONTH,
+) -> Category:
     category = Category(
         name_key="category.housing",
         kind=CategoryKind.EXPENSE.value,
         nature=CategoryNature.FIXED.value,
         default_proration_months=default_months,
+        proration_anchor=anchor.value,
     )
     session.add(category)
     session.commit()
@@ -252,6 +259,47 @@ def test_category_default_proration_applies_in_real_cost_view(
     assert months[3] == monthly
     assert months[4] == monthly
     assert sum(months) == total
+
+
+def test_calendar_year_anchor_spreads_a_june_payment_jan_to_dec(
+    session: Session,
+) -> None:
+    """A June payment anchored to the calendar year fills January to December."""
+    account = _account(session)
+    housing = _category_with_default(
+        session, default_months=12, anchor=ProrationAnchor.CALENDAR_YEAR
+    )
+    annual = -1200
+    monthly = -100
+    _expense(session, account, housing, annual, month=6)
+
+    report = build_yearly_report(session, YEAR, view=ReportView.REAL_COST)
+
+    months = _months_for(report.summaries[0].expense_lines, housing.id)
+    assert months == (monthly,) * 12
+    assert sum(months) == annual
+
+
+def test_calendar_year_anchor_distributes_remainder_to_january(
+    session: Session,
+) -> None:
+    """The deterministic remainder rule keeps the earliest month first."""
+    account = _account(session)
+    housing = _category_with_default(
+        session, default_months=12, anchor=ProrationAnchor.CALENDAR_YEAR
+    )
+    annual = -1000
+    base = -83
+    extra = -84
+    remainder = abs(annual) % 12
+    _expense(session, account, housing, annual, month=6)
+
+    report = build_yearly_report(session, YEAR, view=ReportView.REAL_COST)
+
+    months = _months_for(report.summaries[0].expense_lines, housing.id)
+    assert sum(months) == annual
+    assert months[:remainder] == (extra,) * remainder
+    assert months[remainder:] == (base,) * (12 - remainder)
 
 
 def test_filters_apply(session: Session) -> None:
@@ -503,4 +551,22 @@ def test_default_year_ignores_an_annual_insurance_spread(session: Session) -> No
     options, default = available_years(session)
 
     assert this_year + 1 in options
+    assert default == this_year
+
+
+def test_calendar_year_anchor_keeps_the_payment_year_selectable(
+    session: Session,
+) -> None:
+    """A calendar-year spread never reaches into the next year."""
+    account = _account(session)
+    insurance = _category_with_default(
+        session, default_months=12, anchor=ProrationAnchor.CALENDAR_YEAR
+    )
+    this_year = date.today().year
+    _expense(session, account, insurance, -1200, month=6, year=this_year)
+
+    options, default = available_years(session)
+
+    assert this_year in options
+    assert this_year + 1 not in options
     assert default == this_year
