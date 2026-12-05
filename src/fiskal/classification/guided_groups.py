@@ -18,7 +18,7 @@ validate them as plain income or expense.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Final
 from uuid import UUID
@@ -37,6 +37,10 @@ from fiskal.domain.transfer_pairing import PairProposal
 WIDE_SPREAD_FACTOR: Final = 3
 
 _MIN_GROUP_ROWS: Final = 2
+
+# Groups with at most this many distinct amounts list each one with its count;
+# larger groups show only the range.
+MAX_LISTED_AMOUNTS: Final = 5
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,24 @@ class TransactionGroup:
     first_date: date
     last_date: date
     currency_code: str | None
+    distinct_amounts: int = 1
+    # (amount_minor, movement count), most frequent first; only filled when the
+    # group has at most ``MAX_LISTED_AMOUNTS`` distinct amounts.
+    amounts: tuple[tuple[int, int], ...] = ()
+
+    @property
+    def low_minor(self) -> int:
+        """Return the smallest signed amount of the group."""
+        if self.key.direction is GroupDirection.EXPENSE:
+            return -self.max_abs_minor
+        return self.min_abs_minor
+
+    @property
+    def high_minor(self) -> int:
+        """Return the largest signed amount of the group."""
+        if self.key.direction is GroupDirection.EXPENSE:
+            return -self.min_abs_minor
+        return self.max_abs_minor
 
     @property
     def has_wide_spread(self) -> bool:
@@ -172,6 +194,9 @@ def _grouped(held_ids: set[UUID]) -> Select[*tuple[Any, ...]]:
             func.max(func.abs(Transaction.amount_minor)).label("max_abs_minor"),
             func.min(Transaction.operation_date).label("first_date"),
             func.max(Transaction.operation_date).label("last_date"),
+            func.count(func.distinct(Transaction.amount_minor)).label(
+                "distinct_amounts"
+            ),
             func.min(Transaction.currency_code).label("currency_min"),
             func.max(Transaction.currency_code).label("currency_max"),
         )
@@ -200,7 +225,7 @@ def list_pending_groups(
         .limit(limit)
         .offset(offset)
     )
-    return [
+    groups = [
         TransactionGroup(
             key=GroupKey(row.description, GroupDirection(row.direction)),
             row_count=row.row_count,
@@ -212,8 +237,56 @@ def list_pending_groups(
             currency_code=(
                 row.currency_min if row.currency_min == row.currency_max else None
             ),
+            distinct_amounts=row.distinct_amounts,
         )
         for row in session.execute(statement)
+    ]
+    return _with_amounts(session, groups, held_ids)
+
+
+def _with_amounts(
+    session: Session, groups: list[TransactionGroup], held_ids: set[UUID]
+) -> list[TransactionGroup]:
+    """Attach the distinct amounts, with counts, of groups with few of them.
+
+    One query serves the whole page, so the cost does not grow with the groups.
+    """
+    small = {
+        group.key: group
+        for group in groups
+        if group.distinct_amounts <= MAX_LISTED_AMOUNTS
+    }
+    if not small:
+        return groups
+    direction = _direction_column()
+    rows = session.execute(
+        select(
+            Transaction.normalized_description,
+            direction,
+            Transaction.amount_minor,
+            func.count(),
+        )
+        .where(
+            *_eligible(held_ids),
+            Transaction.normalized_description.in_(
+                {key.normalized_description for key in small}
+            ),
+        )
+        .group_by(
+            Transaction.normalized_description, direction, Transaction.amount_minor
+        )
+        .order_by(func.count().desc(), Transaction.amount_minor)
+    ).all()
+    amounts: dict[GroupKey, list[tuple[int, int]]] = {}
+    for description, side, amount, count in rows:
+        key = GroupKey(description, GroupDirection(side))
+        if key in small:
+            amounts.setdefault(key, []).append((amount, count))
+    return [
+        replace(group, amounts=tuple(amounts[group.key]))
+        if group.key in small
+        else group
+        for group in groups
     ]
 
 

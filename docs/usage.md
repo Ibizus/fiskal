@@ -348,7 +348,13 @@ After importing years of history, switch the Validate page to **By concept
 income and expenses in separate groups even when the description matches.
 Descriptions that appear only once stay in the normal queue. Groups are
 paginated (10 per page) and ordered from the most movements to the fewest, so
-the biggest reduction of the queue comes first. The page draws one form per
+the biggest reduction of the queue comes first. Each group shows the amount of
+its individual movements, so a loan or a mortgage is recognized by its usual
+monthly amount: "3 movements of -480.07 EUR". When the amounts differ, the
+group lists each distinct amount with how many movements have it ("-480.07 EUR
+×2, -500.00 EUR ×1"), or only the range when there are more than five
+different amounts. The date range and the total are always shown, and a group
+mixing currencies shows no amounts. The page draws one form per
 group, never one per movement, so it stays responsive with thousands of
 movements.
 

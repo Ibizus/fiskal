@@ -111,6 +111,23 @@ def _money(group: TransactionGroup, amount_minor: int) -> str:
     return format_minor(amount_minor, group.currency_code or "")
 
 
+def _amounts_caption(group: TransactionGroup) -> str:
+    """Describe the differing amounts: each one for small groups, else the range."""
+    if group.amounts:
+        listed = ", ".join(
+            translate("guided.amount_times").format(
+                amount=_money(group, amount), count=count
+            )
+            for amount, count in group.amounts
+        )
+        return translate("guided.amounts_list").format(amounts=listed)
+    return translate("guided.amounts_range").format(
+        low=_money(group, group.low_minor),
+        high=_money(group, group.high_minor),
+        distinct=group.distinct_amounts,
+    )
+
+
 def _render_group_header(group: TransactionGroup) -> None:
     st.text(
         f"{group.key.normalized_description} · {_direction_label(group.key.direction)}"
@@ -123,11 +140,16 @@ def _render_group_header(group: TransactionGroup) -> None:
     if group.currency_code is None:
         st.caption(translate("guided.group_caption_mixed").format(**values))
     else:
-        st.caption(
-            translate("guided.group_caption").format(
-                total=_money(group, group.total_minor), **values
+        total = _money(group, group.total_minor)
+        if group.distinct_amounts == 1:
+            st.caption(
+                translate("guided.group_caption_same").format(
+                    amount=_money(group, group.low_minor), total=total, **values
+                )
             )
-        )
+        else:
+            st.caption(translate("guided.group_caption").format(total=total, **values))
+            st.caption(_amounts_caption(group))
         if group.has_wide_spread:
             st.warning(
                 translate("guided.spread_warning").format(

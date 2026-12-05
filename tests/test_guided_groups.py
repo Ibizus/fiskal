@@ -35,7 +35,7 @@ PERCENT_NOT_YET_COMPLETE = 99
 VOLUME_FLOOR = 5000
 PAGE_SIZE = 10
 CONCEPTS = 80
-QUERIES_PER_REQUEST_SET = 3
+QUERIES_PER_REQUEST_SET = 5  # 2 pages x (groups + amounts) + summary
 
 
 def _groups(
@@ -284,3 +284,20 @@ def test_thousands_of_rows_are_grouped_and_paged_in_the_database(
     assert summary.group_count == CONCEPTS
     assert summary.row_count == total_rows - 1
     assert {g.key for g in first_page}.isdisjoint({g.key for g in second_page})
+
+
+def test_group_exposes_distinct_amounts_and_signed_range(session: Session) -> None:
+    """A group lists its distinct amounts with counts and a signed range."""
+    account = _account(session)
+    _bulk_transactions(
+        session, account=account, description="loan", count=2, amount_minor=-4807
+    )
+    _bulk_transactions(
+        session, account=account, description="loan", count=1, amount_minor=-5000
+    )
+
+    (group,) = _groups(session)
+
+    assert group.distinct_amounts == 2  # noqa: PLR2004
+    assert group.amounts == ((-4807, 2), (-5000, 1))
+    assert (group.low_minor, group.high_minor) == (-5000, -4807)

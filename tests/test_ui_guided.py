@@ -367,3 +367,48 @@ def test_guided_view_leaves_transfer_proposal_legs_out(
     assert any("1 groups hold 2 pending movements." in c.value for c in app.caption)
     confirm_buttons = [b for b in app.button if str(b.key).startswith("pair_confirm_")]
     assert len(confirm_buttons) == 1
+
+
+def test_guided_group_with_one_amount_shows_that_amount(
+    isolated_profile: Path,
+) -> None:
+    """Identical amounts show once, so a recurring expense is recognizable."""
+    _seed(isolated_profile, {("loan", -48007): 3})
+
+    app = _open_guided()
+
+    captions = [c.value for c in app.caption]
+    assert any(
+        c.startswith("3 movements of -480.07 EUR") and c.endswith("total -1440.21 EUR")
+        for c in captions
+    )
+    assert not any(c.startswith("Amounts:") for c in captions)
+
+
+def test_guided_group_with_few_amounts_lists_each_with_its_count(
+    isolated_profile: Path,
+) -> None:
+    """Differing amounts are listed, keeping the total and the date range."""
+    _seed(isolated_profile, {("loan", -48007): 2, ("loan", -50000): 1})
+
+    app = _open_guided()
+
+    captions = [c.value for c in app.caption]
+    assert any(
+        c.startswith("3 movements · ") and c.endswith("total -1460.14 EUR")
+        for c in captions
+    )
+    assert "Amounts: -480.07 EUR ×2, -500.00 EUR ×1" in captions
+
+
+def test_guided_group_with_many_amounts_shows_the_range(
+    isolated_profile: Path,
+) -> None:
+    """Beyond the listing limit, the distinct count and the range are shown."""
+    _seed(isolated_profile, {("shop", -(1000 + step)): 1 for step in range(7)})
+
+    app = _open_guided()
+
+    captions = [c.value for c in app.caption]
+    assert "7 different amounts, from -10.06 EUR to -10.00 EUR" in captions
+    assert not any(c.startswith("Amounts:") for c in captions)
