@@ -45,14 +45,33 @@ keep transactions, and report by category and cost center.
    variable-amount templates, automatic duplicate detection between templates
    and bank movements, the full transaction editor for imported rows, month
    close and reports.
+   Decisions: rules can be deleted as well as deactivated (deleting a rule
+   does not change movements it already classified); categories and cost
+   centers can be deleted only when unused, otherwise only deactivated; the
+   income source field only appears for income categories; guided validation
+   groups show each movement's amount (done).
+   Next, from owner testing (in this order):
+   - Edit a movement from the Transactions page with a free-text Notes field
+     (the note column already exists; imported data stays immutable).
+   - Settings: a search bar at the top of every view; the create form
+     collapsed behind a "+" button for cost centers, categories and
+     templates; editable descriptions for seed categories; a visible save
+     confirmation and the editor closing after save; clearer help for the
+     income source field.
 9. Reports and proration (cash view vs real-cost view). The yearly summary
    and the cost-center view are done, each with a cash versus real-cost
    selector, the Transactions filters, proration and CSV export; the income
-   view page is the remaining part. Proration is per category by default,
-   anchored to the payment month or to the calendar year of the payment. The
-   recurring-charge report belongs to task 10, not here.
-10. Month close, recurring-charge detector and manual backup.
+   view page (second reports PR) is the remaining part. Decisions: proration
+   is a general per-category option, anchored to the payment month or to the
+   calendar year of the payment (done); reports default to the latest year of
+   actual operation dates; the cost-center overview always lists every cost
+   center. The recurring-charge report belongs to task 10, not here.
+10. Month close, recurring-charge detector and manual backup. It may need a
+    schema change; confirm with the captain before starting.
 11. User documentation and usability test.
+
+After the import is reverted and redone with the new classifier, cash
+accounts, recurring templates and manual entries are kept.
 
 ## Optional modules (after the core)
 
