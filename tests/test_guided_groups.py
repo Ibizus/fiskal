@@ -21,7 +21,11 @@ from fiskal.classification import (
     list_pending_groups,
     summarize_groups,
 )
-from fiskal.classification.guided_groups import group_transaction_ids
+from fiskal.classification.guided_groups import (
+    MAX_LISTED_AMOUNTS,
+    CurrencyAmounts,
+    group_transaction_ids,
+)
 from fiskal.db.models import Transaction
 from fiskal.domain.enums import GroupDirection, TransactionStatus
 from tests.support.factories import _account, _bulk_transactions, _transaction
@@ -35,7 +39,7 @@ PERCENT_NOT_YET_COMPLETE = 99
 VOLUME_FLOOR = 5000
 PAGE_SIZE = 10
 CONCEPTS = 80
-QUERIES_PER_REQUEST_SET = 3
+QUERIES_PER_REQUEST_SET = 5  # 2 pages x (groups + amounts) + summary
 
 
 def _groups(
@@ -172,6 +176,32 @@ def test_group_with_mixed_currencies_reports_no_currency(session: Session) -> No
     assert group.currency_code is None
 
 
+def test_mixed_currency_group_reports_amounts_per_currency(
+    session: Session,
+) -> None:
+    """Each currency lists its own amounts, never summed across currencies."""
+    account = _account(session)
+    usd = _transaction(session, account=account, description="fx", amount_minor=-700)
+    _transaction(session, account=account, description="fx", amount_minor=-500)
+    _transaction(session, account=account, description="fx", amount_minor=-500)
+    usd.currency_code = "USD"
+    for step in range(MAX_LISTED_AMOUNTS + 1):
+        extra = _transaction(
+            session, account=account, description="fx", amount_minor=-(100 + step)
+        )
+        extra.currency_code = "GBP"
+    session.commit()
+
+    (group,) = _groups(session)
+
+    assert group.amounts == ()
+    assert group.by_currency == (
+        CurrencyAmounts("EUR", 1, -500, -500, ((-500, 2),)),
+        CurrencyAmounts("GBP", MAX_LISTED_AMOUNTS + 1, -105, -100, ()),
+        CurrencyAmounts("USD", 1, -700, -700, ((-700, 1),)),
+    )
+
+
 def test_wide_spread_threshold(session: Session) -> None:
     """A group is wide exactly when max >= factor * min (absolute amounts)."""
     assert WIDE_SPREAD_FACTOR == THREE
@@ -284,3 +314,20 @@ def test_thousands_of_rows_are_grouped_and_paged_in_the_database(
     assert summary.group_count == CONCEPTS
     assert summary.row_count == total_rows - 1
     assert {g.key for g in first_page}.isdisjoint({g.key for g in second_page})
+
+
+def test_group_exposes_distinct_amounts_and_signed_range(session: Session) -> None:
+    """A group lists its distinct amounts with counts and a signed range."""
+    account = _account(session)
+    _bulk_transactions(
+        session, account=account, description="loan", count=2, amount_minor=-4807
+    )
+    _bulk_transactions(
+        session, account=account, description="loan", count=1, amount_minor=-5000
+    )
+
+    (group,) = _groups(session)
+
+    assert group.distinct_amounts == 2  # noqa: PLR2004
+    assert group.amounts == ((-4807, 2), (-5000, 1))
+    assert (group.low_minor, group.high_minor) == (-5000, -4807)
