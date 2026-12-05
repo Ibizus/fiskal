@@ -353,8 +353,9 @@ its individual movements, so a loan or a mortgage is recognized by its usual
 monthly amount: "3 movements of -480.07 EUR". When the amounts differ, the
 group lists each distinct amount with how many movements have it ("-480.07 EUR
 ×2, -500.00 EUR ×1"), or only the range when there are more than five
-different amounts. The date range and the total are always shown, and a group
-mixing currencies shows no amounts. The page draws one form per
+different amounts. The date range and the total are always shown. A group
+mixing currencies shows no total; it lists the amounts of each currency
+separately by the same rules, never adding them across currencies. The page draws one form per
 group, never one per movement, so it stays responsive with thousands of
 movements.
 

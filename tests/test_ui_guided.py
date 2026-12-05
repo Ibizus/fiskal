@@ -36,8 +36,15 @@ def _factory(profile: Path):  # type: ignore[no-untyped-def]
     return build_session_factory(f"sqlite:///{profile / 'profile.db'}")
 
 
-def _seed(profile: Path, concepts: dict[tuple[str, int], int]) -> None:
-    """Create an account and ``count`` pending rows per (description, amount)."""
+def _seed(
+    profile: Path,
+    concepts: dict[tuple[str, int], int],
+    currencies: dict[int, str] | None = None,
+) -> None:
+    """Create an account and ``count`` pending rows per (description, amount).
+
+    ``currencies`` maps an amount to a currency other than EUR.
+    """
     with _factory(profile)() as session:
         seed_neutral_data(session)
         account = Account(name="Demo", currency_code="EUR")
@@ -54,7 +61,7 @@ def _seed(profile: Path, concepts: dict[tuple[str, int], int]) -> None:
                     counterparty=None,
                     amount_minor=amount,
                     balance_minor=0,
-                    currency_code="EUR",
+                    currency_code=(currencies or {}).get(amount, "EUR"),
                     transaction_type=(
                         TransactionType.INCOME.value
                         if amount >= 0
@@ -207,7 +214,7 @@ def test_guided_group_with_wide_spread_warns_and_keeps_the_rule_default(
     app = _open_guided()
 
     assert len(app.warning) == 1
-    assert "differ widely" in app.warning[0].value
+    assert "differ widely (-200.00 EUR to -5.00 EUR)" in app.warning[0].value
     assert app.checkbox(key=f"{_shop_key()}_create_rule").value is True
 
 
@@ -412,3 +419,21 @@ def test_guided_group_with_many_amounts_shows_the_range(
     captions = [c.value for c in app.caption]
     assert "7 different amounts, from -10.06 EUR to -10.00 EUR" in captions
     assert not any(c.startswith("Amounts:") for c in captions)
+
+
+def test_guided_mixed_currency_group_shows_amounts_per_currency(
+    isolated_profile: Path,
+) -> None:
+    """A group mixing currencies lists each currency's amounts separately."""
+    _seed(
+        isolated_profile,
+        {("fx", -48007): 2, ("fx", -1500): 1},
+        currencies={-1500: "USD"},
+    )
+
+    app = _open_guided()
+
+    captions = [c.value for c in app.caption]
+    assert "Amounts: -480.07 EUR ×2" in captions
+    assert "Amounts: -15.00 USD ×1" in captions
+    assert not any("total" in c for c in captions)

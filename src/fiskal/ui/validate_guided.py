@@ -111,20 +111,27 @@ def _money(group: TransactionGroup, amount_minor: int) -> str:
     return format_minor(amount_minor, group.currency_code or "")
 
 
-def _amounts_caption(group: TransactionGroup) -> str:
+def _amounts_caption(
+    currency_code: str,
+    amounts: tuple[tuple[int, int], ...],
+    *,
+    distinct: int,
+    low_minor: int,
+    high_minor: int,
+) -> str:
     """Describe the differing amounts: each one for small groups, else the range."""
-    if group.amounts:
+    if amounts:
         listed = ", ".join(
             translate("guided.amount_times").format(
-                amount=_money(group, amount), count=count
+                amount=format_minor(amount, currency_code), count=count
             )
-            for amount, count in group.amounts
+            for amount, count in amounts
         )
         return translate("guided.amounts_list").format(amounts=listed)
     return translate("guided.amounts_range").format(
-        low=_money(group, group.low_minor),
-        high=_money(group, group.high_minor),
-        distinct=group.distinct_amounts,
+        low=format_minor(low_minor, currency_code),
+        high=format_minor(high_minor, currency_code),
+        distinct=distinct,
     )
 
 
@@ -139,24 +146,42 @@ def _render_group_header(group: TransactionGroup) -> None:
     }
     if group.currency_code is None:
         st.caption(translate("guided.group_caption_mixed").format(**values))
-    else:
-        total = _money(group, group.total_minor)
-        if group.distinct_amounts == 1:
+        for entry in group.by_currency:
             st.caption(
-                translate("guided.group_caption_same").format(
-                    amount=_money(group, group.low_minor), total=total, **values
+                _amounts_caption(
+                    entry.currency_code,
+                    entry.amounts,
+                    distinct=entry.distinct_amounts,
+                    low_minor=entry.low_minor,
+                    high_minor=entry.high_minor,
                 )
             )
-        else:
-            st.caption(translate("guided.group_caption").format(total=total, **values))
-            st.caption(_amounts_caption(group))
-        if group.has_wide_spread:
-            st.warning(
-                translate("guided.spread_warning").format(
-                    low=_money(group, group.min_abs_minor),
-                    high=_money(group, group.max_abs_minor),
-                )
+        return
+    total = _money(group, group.total_minor)
+    if group.distinct_amounts == 1:
+        st.caption(
+            translate("guided.group_caption_same").format(
+                amount=_money(group, group.low_minor), total=total, **values
             )
+        )
+    else:
+        st.caption(translate("guided.group_caption").format(total=total, **values))
+        st.caption(
+            _amounts_caption(
+                group.currency_code,
+                group.amounts,
+                distinct=group.distinct_amounts,
+                low_minor=group.low_minor,
+                high_minor=group.high_minor,
+            )
+        )
+    if group.has_wide_spread:
+        st.warning(
+            translate("guided.spread_warning").format(
+                low=_money(group, group.low_minor),
+                high=_money(group, group.high_minor),
+            )
+        )
 
 
 def _render_affected(

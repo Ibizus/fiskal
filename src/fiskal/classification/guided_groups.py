@@ -52,11 +52,27 @@ class GroupKey:
 
 
 @dataclass(frozen=True)
+class CurrencyAmounts:
+    """The distinct amounts of a mixed-currency group in one of its currencies.
+
+    ``amounts`` holds (amount_minor, movement count), most frequent first, and
+    is only filled when there are at most ``MAX_LISTED_AMOUNTS`` of them.
+    """
+
+    currency_code: str
+    distinct_amounts: int
+    low_minor: int
+    high_minor: int
+    amounts: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True)
 class TransactionGroup:
     """Aggregates of the pending movements that share one group key.
 
     ``currency_code`` is ``None`` when the rows mix currencies, in which case
-    the amount aggregates are not comparable and callers should not show them.
+    the amount aggregates are not comparable and callers should not show them;
+    ``by_currency`` then describes the amounts of each currency separately.
     """
 
     key: GroupKey
@@ -71,6 +87,7 @@ class TransactionGroup:
     # (amount_minor, movement count), most frequent first; only filled when the
     # group has at most ``MAX_LISTED_AMOUNTS`` distinct amounts.
     amounts: tuple[tuple[int, int], ...] = ()
+    by_currency: tuple[CurrencyAmounts, ...] = ()
 
     @property
     def low_minor(self) -> int:
@@ -249,45 +266,71 @@ def _with_amounts(
 ) -> list[TransactionGroup]:
     """Attach the distinct amounts, with counts, of groups with few of them.
 
-    One query serves the whole page, so the cost does not grow with the groups.
+    Mixed-currency groups get their amounts per currency instead. One query
+    serves the whole page, so the cost does not grow with the groups.
     """
-    small = {
-        group.key: group
+    wanted = {
+        group.key
         for group in groups
-        if group.distinct_amounts <= MAX_LISTED_AMOUNTS
+        if group.currency_code is None or group.distinct_amounts <= MAX_LISTED_AMOUNTS
     }
-    if not small:
+    if not wanted:
         return groups
     direction = _direction_column()
     rows = session.execute(
         select(
             Transaction.normalized_description,
             direction,
+            Transaction.currency_code,
             Transaction.amount_minor,
             func.count(),
         )
         .where(
             *_eligible(held_ids),
             Transaction.normalized_description.in_(
-                {key.normalized_description for key in small}
+                {key.normalized_description for key in wanted}
             ),
         )
         .group_by(
-            Transaction.normalized_description, direction, Transaction.amount_minor
+            Transaction.normalized_description,
+            direction,
+            Transaction.currency_code,
+            Transaction.amount_minor,
         )
         .order_by(func.count().desc(), Transaction.amount_minor)
     ).all()
-    amounts: dict[GroupKey, list[tuple[int, int]]] = {}
-    for description, side, amount, count in rows:
+    amounts: dict[GroupKey, dict[str, list[tuple[int, int]]]] = {}
+    for description, side, currency, amount, count in rows:
         key = GroupKey(description, GroupDirection(side))
-        if key in small:
-            amounts.setdefault(key, []).append((amount, count))
+        if key in wanted:
+            per_currency = amounts.setdefault(key, {})
+            per_currency.setdefault(currency, []).append((amount, count))
     return [
-        replace(group, amounts=tuple(amounts[group.key]))
-        if group.key in small
+        _attach_amounts(group, amounts.get(group.key, {}))
+        if group.key in wanted
         else group
         for group in groups
     ]
+
+
+def _attach_amounts(
+    group: TransactionGroup, per_currency: dict[str, list[tuple[int, int]]]
+) -> TransactionGroup:
+    if group.currency_code is not None:
+        return replace(group, amounts=tuple(per_currency.get(group.currency_code, ())))
+    return replace(
+        group,
+        by_currency=tuple(
+            CurrencyAmounts(
+                currency_code=currency,
+                distinct_amounts=len(listed),
+                low_minor=min(amount for amount, _ in listed),
+                high_minor=max(amount for amount, _ in listed),
+                amounts=tuple(listed) if len(listed) <= MAX_LISTED_AMOUNTS else (),
+            )
+            for currency, listed in sorted(per_currency.items())
+        ),
+    )
 
 
 def _as_date(value: object) -> date:

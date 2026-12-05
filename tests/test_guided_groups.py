@@ -21,7 +21,11 @@ from fiskal.classification import (
     list_pending_groups,
     summarize_groups,
 )
-from fiskal.classification.guided_groups import group_transaction_ids
+from fiskal.classification.guided_groups import (
+    MAX_LISTED_AMOUNTS,
+    CurrencyAmounts,
+    group_transaction_ids,
+)
 from fiskal.db.models import Transaction
 from fiskal.domain.enums import GroupDirection, TransactionStatus
 from tests.support.factories import _account, _bulk_transactions, _transaction
@@ -170,6 +174,32 @@ def test_group_with_mixed_currencies_reports_no_currency(session: Session) -> No
     (group,) = _groups(session)
 
     assert group.currency_code is None
+
+
+def test_mixed_currency_group_reports_amounts_per_currency(
+    session: Session,
+) -> None:
+    """Each currency lists its own amounts, never summed across currencies."""
+    account = _account(session)
+    usd = _transaction(session, account=account, description="fx", amount_minor=-700)
+    _transaction(session, account=account, description="fx", amount_minor=-500)
+    _transaction(session, account=account, description="fx", amount_minor=-500)
+    usd.currency_code = "USD"
+    for step in range(MAX_LISTED_AMOUNTS + 1):
+        extra = _transaction(
+            session, account=account, description="fx", amount_minor=-(100 + step)
+        )
+        extra.currency_code = "GBP"
+    session.commit()
+
+    (group,) = _groups(session)
+
+    assert group.amounts == ()
+    assert group.by_currency == (
+        CurrencyAmounts("EUR", 1, -500, -500, ((-500, 2),)),
+        CurrencyAmounts("GBP", MAX_LISTED_AMOUNTS + 1, -105, -100, ()),
+        CurrencyAmounts("USD", 1, -700, -700, ((-700, 1),)),
+    )
 
 
 def test_wide_spread_threshold(session: Session) -> None:
