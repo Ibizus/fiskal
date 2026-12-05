@@ -355,9 +355,9 @@ group lists each distinct amount with how many movements have it ("-480.07 EUR
 ×2, -500.00 EUR ×1"), or only the range when there are more than five
 different amounts. The date range and the total are always shown. A group
 mixing currencies shows no total; it lists the amounts of each currency
-separately by the same rules, never adding them across currencies. The page draws one form per
-group, never one per movement, so it stays responsive with thousands of
-movements.
+separately by the same rules, never adding them across currencies. The page
+draws one form per group, never one per movement, so it stays responsive with
+thousands of movements.
 
 For each group choose the type, category, cost center and, optionally, the
 person it is attributed to, then press **Classify the group**. The group says
