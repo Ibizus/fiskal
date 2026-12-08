@@ -155,6 +155,44 @@ def test_seed_does_not_duplicate_edited_seed_rule(session: Session) -> None:
     assert session.query(Rule).count() == len(DEFAULT_RULES)
 
 
+def test_seed_does_not_reinstall_rules_after_all_are_deleted(
+    session: Session,
+) -> None:
+    """Deleting every rule and reseeding leaves the rules table empty."""
+    seed_neutral_data(session)
+    for rule in session.query(Rule).all():
+        delete_rule(session, rule.id)
+    assert session.query(Rule).count() == 0
+
+    result = seed_neutral_data(session)
+
+    assert result.rules_created == 0
+    assert session.query(Rule).count() == 0
+
+
+def test_seed_installs_default_rules_on_fresh_profile(session: Session) -> None:
+    """A fresh profile still receives every default rule."""
+    result = seed_neutral_data(session)
+
+    assert result.rules_created == len(DEFAULT_RULES)
+    assert session.query(Rule).filter_by(origin=RuleOrigin.SEED.value).count() == len(
+        DEFAULT_RULES
+    )
+
+
+def test_existing_profile_with_rules_counts_as_seeded(session: Session) -> None:
+    """A profile that already had rules never gets seed rules, even emptied."""
+    category = _category(session)
+    rule = _rule(session, category=category)
+    seed_neutral_data(session)
+    delete_rule(session, rule.id)
+
+    result = seed_neutral_data(session)
+
+    assert result.rules_created == 0
+    assert session.query(Rule).count() == 0
+
+
 def test_seed_skips_rules_when_any_rule_exists(session: Session) -> None:
     """A profile with an existing (even inactive) rule gets no seed rules."""
     category = _category(session)

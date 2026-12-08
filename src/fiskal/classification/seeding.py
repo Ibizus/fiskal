@@ -3,9 +3,10 @@
 Installs the repository's default categories, cost centers and seed rules into
 a profile database. Categories and cost centers are inserted idempotently by
 translation key and never overwrite user-customised names. Rule seeding is a
-first-run action: seed rules are installed only while the profile has no rules
-at all, so deleted or edited seed rules never come back. Restoring the default
-rules later would be a separate, explicit feature.
+first-run action: seed rules are installed once, and a profile setting records
+that they were seeded, so deleted or edited seed rules never come back, even
+after every rule is deleted. A profile that already has rules counts as seeded.
+Restoring the default rules later would be a separate, explicit feature.
 """
 
 from __future__ import annotations
@@ -19,6 +20,9 @@ from fiskal.db.models import Category, CostCenter, Rule
 from fiskal.domain.enums import RuleMatchMode, RuleOrigin
 from fiskal.domain.rule_matching import validate_pattern
 from fiskal.domain.seed import DEFAULT_CATEGORIES, DEFAULT_COST_CENTERS, DEFAULT_RULES
+from fiskal.profile_settings import get_setting, set_setting
+
+RULES_SEEDED_KEY = "rules_seeded"
 
 
 @dataclass(frozen=True)
@@ -34,8 +38,9 @@ def seed_neutral_data(session: Session) -> SeedResult:
     """Install default categories, cost centers and, on first run, seed rules.
 
     Categories and cost centers are matched by translation key and existing
-    rows are never modified. Seed rules are installed only when the profile has
-    no rules at all (seed or user, active or not); otherwise nothing is added.
+    rows are never modified. Seed rules are installed only once per profile:
+    never after the seeded marker is recorded, and never when the profile
+    already has rules (seed or user, active or not).
     """
     categories_created = _seed_categories(session)
     cost_centers_created = _seed_cost_centers(session)
@@ -82,7 +87,10 @@ def _seed_cost_centers(session: Session) -> int:
 
 
 def _seed_rules(session: Session) -> int:
+    if get_setting(session, RULES_SEEDED_KEY) is not None:
+        return 0
     if session.execute(select(Rule.id).limit(1)).first() is not None:
+        set_setting(session, RULES_SEEDED_KEY, "1")
         return 0
     categories = {
         category.name_key: category
@@ -118,4 +126,5 @@ def _seed_rules(session: Session) -> int:
             )
         )
         created += 1
+    set_setting(session, RULES_SEEDED_KEY, "1")
     return created
