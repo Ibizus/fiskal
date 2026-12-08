@@ -1289,3 +1289,24 @@ def test_transactions_note_only_save_keeps_rule_validation(
     assert stored.origin == before.origin
     assert stored.rule_id == before.rule_id
     assert stored.category_id == before.category_id
+
+
+def test_transactions_locks_classification_right_after_validating(
+    isolated_profile: Path,
+) -> None:
+    """The rerun after Save and validate shows the row locked to note-only."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    position = _category_position(isolated_profile, CategoryKind.EXPENSE)
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.selectbox(key=f"edit_imported_{txn_id}_category").select_index(position + 1)
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Movement saved." in [s.value for s in app.success]
+    assert _stored(isolated_profile, txn_id).status == (
+        TransactionStatus.VALIDATED.value
+    )
+    keys = {box.key for box in app.selectbox}
+    assert f"edit_imported_{txn_id}_category" not in keys
+    assert f"edit_imported_{txn_id}_type" not in keys

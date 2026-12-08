@@ -470,6 +470,9 @@ def _render_edit_movement(session: Session, transactions: list[Transaction]) -> 
             format_func=_entry_label,
             key="edit_movement_select",
         )
+        # The selectbox may return the object kept from a previous run; read
+        # the current row so the editor reflects the latest saved state.
+        chosen = session.get(Transaction, chosen.id) or chosen
         if chosen.is_manual:
             _render_entry_editor(session, chosen)
         else:
