@@ -233,7 +233,8 @@ open **Edit a movement** below the table and choose it. Manual entries open the
 full editor described above. Imported bank movements never allow changes to the
 date, description, amount or balance; you can edit the **note** and, while the
 movement is pending or was validated by a rule, its type, category and cost
-center (saving then validates it). Once you validate a movement by hand, or
+center (changing them validates it; saving only the note leaves its
+classification and status alone). Once you validate a movement by hand, or
 when it is part of an internal transfer, only its note can be changed.
 
 ### Recurring templates

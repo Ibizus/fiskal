@@ -1249,3 +1249,43 @@ def test_transactions_edits_imported_note(isolated_profile: Path) -> None:
         assert stored.note == "Paid by card"
         assert stored.original_description == description
         assert stored.amount_minor == amount
+
+
+def test_transactions_note_only_save_keeps_pending_row_unclassified(
+    isolated_profile: Path,
+) -> None:
+    """A pending uncategorized movement takes a note without being validated."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.text_area(key=f"edit_imported_{txn_id}_note").input("Ask the bank")
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Movement saved." in [s.value for s in app.success]
+    stored = _stored(isolated_profile, txn_id)
+    assert stored.note == "Ask the bank"
+    assert stored.status == TransactionStatus.PENDING.value
+    assert stored.category_id is None
+
+
+def test_transactions_note_only_save_keeps_rule_validation(
+    isolated_profile: Path,
+) -> None:
+    """A note-only save leaves a rule-validated movement following its rule."""
+    txn_id = _seed_rule_validated(isolated_profile)
+    before = _stored(isolated_profile, txn_id)
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.text_area(key=f"edit_imported_{txn_id}_note").input("Monthly fee")
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Movement saved." in [s.value for s in app.success]
+    stored = _stored(isolated_profile, txn_id)
+    assert stored.note == "Monthly fee"
+    assert stored.validated_by_rule is True
+    assert stored.status == before.status
+    assert stored.origin == before.origin
+    assert stored.rule_id == before.rule_id
+    assert stored.category_id == before.category_id

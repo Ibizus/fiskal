@@ -349,6 +349,20 @@ def _classification_editable(txn: Transaction) -> bool:
     return txn.status == TransactionStatus.PENDING.value or txn.validated_by_rule
 
 
+def _classification_changed(
+    txn: Transaction,
+    chosen_type: str | None,
+    category: Category | None,
+    cost_center: CostCenter | None,
+) -> bool:
+    """Return whether the form's classification differs from the stored one."""
+    return (
+        chosen_type != txn.transaction_type
+        or (category.id if category is not None else None) != txn.category_id
+        or (cost_center.id if cost_center is not None else None) != txn.cost_center_id
+    )
+
+
 def _render_imported_editor(session: Session, txn: Transaction) -> None:
     prefix = f"edit_imported_{txn.id}"
     st.caption(translate("transactions.imported_locked"))
@@ -422,7 +436,9 @@ def _render_imported_editor(session: Session, txn: Transaction) -> None:
     if not saved:
         return
     try:
-        if editable:
+        if editable and _classification_changed(
+            txn, chosen_type, category, cost_center
+        ):
             if category is None:
                 st.error(translate("validate.category_required"))
                 return
