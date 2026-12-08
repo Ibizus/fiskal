@@ -347,5 +347,13 @@
   "reports.download_csv": "Descargar CSV",
   "reports.no_cost_center": "Sin centro de coste",
   "reports.all_cost_centers": "Todos los centros de coste",
-  "reports.selected_cost_centers": "Centros de coste seleccionados"
+  "reports.selected_cost_centers": "Centros de coste seleccionados",
+  "reports.income_view": "Vista de ingresos",
+  "reports.income.help": "Ingresos de todo el perfil, divididos en trabajo (nómina y prestaciones), alquiler, ganados (trabajo más alquiler) y otras entradas. Los filtros y el selector de vista no se aplican.",
+  "reports.income.holder": "Titular",
+  "reports.income.labor": "Trabajo",
+  "reports.income.rental": "Alquiler",
+  "reports.income.earned": "Ganados",
+  "reports.income.other": "Otras entradas",
+  "reports.income.unattributed": "Sin atribuir"
 }

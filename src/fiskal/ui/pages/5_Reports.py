@@ -1,9 +1,11 @@
-"""Reports page: yearly summary and cost-center view.
+"""Reports page: yearly summary, cost-center and income views.
 
 Both reports reuse the Transactions catalog filters (account, category and
 cost center, each optional and multi-valued) and share one cash versus
 real-cost selector. All business logic lives in ``fiskal.reports``; this page
-only renders the results and the CSV download buttons.
+only renders the results and the CSV download buttons. The income view is
+built on the profile-wide income helpers, which take no filters, so it ignores
+the filters and the view selector.
 """
 
 from __future__ import annotations
@@ -17,8 +19,14 @@ from fiskal.reports.cost_centers import (
     CostCenterSummary,
     build_cost_center_report,
 )
-from fiskal.reports.csv_export import cost_center_csv, yearly_summary_csv
+from fiskal.reports.csv_export import cost_center_csv, income_csv, yearly_summary_csv
 from fiskal.reports.helpers import TransactionFilter
+from fiskal.reports.income import (
+    IncomeBreakdown,
+    income_by_holder,
+    total_income,
+    unattributed_income,
+)
 from fiskal.reports.views import ReportView
 from fiskal.reports.yearly_summary import (
     CategoryMonthLine,
@@ -238,6 +246,43 @@ def _render_cost_center_view(
     )
 
 
+def _income_row(label: str, breakdown: IncomeBreakdown) -> dict[str, str]:
+    return {
+        translate("reports.income.holder"): label,
+        translate("reports.income.labor"): format_minor_plain(breakdown.labor_minor),
+        translate("reports.income.rental"): format_minor_plain(breakdown.rental_minor),
+        translate("reports.income.earned"): format_minor_plain(breakdown.earned_minor),
+        translate("reports.income.other"): format_minor_plain(breakdown.other_minor),
+    }
+
+
+def _render_income_view(session: Session) -> None:
+    st.subheader(translate("reports.income_view"))
+    st.caption(translate("reports.income.help"))
+    total = total_income(session)
+    if not any((total.labor_minor, total.rental_minor, total.other_minor)):
+        st.info(translate("reports.no_data"))
+        return
+    rows = [
+        _income_row(holder.person_name, holder.breakdown)
+        for holder in income_by_holder(session)
+    ]
+    rows.append(
+        _income_row(
+            translate("reports.income.unattributed"), unattributed_income(session)
+        )
+    )
+    rows.append(_income_row(translate("reports.total"), total))
+    st.dataframe(rows, use_container_width=True, hide_index=True)
+    st.download_button(
+        translate("reports.download_csv"),
+        data=income_csv(session),
+        file_name="income.csv",
+        mime="text/csv",
+        key="reports_income_csv",
+    )
+
+
 def main() -> None:
     """Render the Reports page."""
     apply_profile_language()
@@ -252,6 +297,7 @@ def main() -> None:
         filters = _render_filters(session)
         _render_yearly_summary(session, view, filters)
         _render_cost_center_view(session, view, filters)
+        _render_income_view(session)
 
 
 if __name__ == "__main__":

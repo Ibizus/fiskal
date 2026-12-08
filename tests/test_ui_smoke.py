@@ -38,7 +38,7 @@ from fiskal.domain.enums import CategoryKind, TransactionStatus, TransactionType
 from fiskal.i18n import set_active_locale
 from fiskal.profile_settings import get_language, set_language
 from fiskal.services import list_categories
-from tests.support.factories import _account, _transaction
+from tests.support.factories import _account, _category, _person, _transaction
 
 UI_DIR = Path(__file__).resolve().parents[1] / "src" / "fiskal" / "ui"
 LAUNCHER = UI_DIR / "launcher.py"
@@ -1053,6 +1053,51 @@ def test_reports_page_renders_both_reports(isolated_profile: Path) -> None:
     assert any(
         download.label == "Download CSV" for download in app.get("download_button")
     )
+
+
+def test_reports_page_renders_income_view(isolated_profile: Path) -> None:
+    """The income view lists holders, unattributed income and the total."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = _account(session)
+        work = _category(
+            session,
+            key="category.work",
+            kind=CategoryKind.INCOME,
+            income_source="work",
+        )
+        ada = _person(session, name="Ada")
+        _transaction(
+            session,
+            account=account,
+            category=work,
+            person=ada,
+            amount_minor=5000,
+            transaction_type=TransactionType.INCOME,
+            status=TransactionStatus.VALIDATED,
+        )
+        _transaction(
+            session,
+            account=account,
+            category=work,
+            amount_minor=300,
+            transaction_type=TransactionType.INCOME,
+            status=TransactionStatus.VALIDATED,
+        )
+
+    app = AppTest.from_file(str(PAGES_DIR / "5_Reports.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Income view" in [s.value for s in app.subheader]
+    frames = [df.value.to_dict("records") for df in app.dataframe]
+    rows = next(f for f in frames if f and "Holder" in f[0])
+    assert [(r["Holder"], r["Earned"]) for r in rows] == [
+        ("Ada", "50.00"),
+        ("Unattributed", "3.00"),
+        ("Total", "53.00"),
+    ]
+    assert any(d.label == "Download CSV" for d in app.get("download_button"))
 
 
 def test_transactions_creates_manual_entry(isolated_profile: Path) -> None:

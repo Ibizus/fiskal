@@ -16,6 +16,7 @@ from fiskal.reports.cost_centers import build_cost_center_report
 from fiskal.reports.csv_export import (
     cost_center_csv,
     format_decimal,
+    income_csv,
     yearly_summary_csv,
 )
 from fiskal.reports.helpers import TransactionFilter
@@ -25,6 +26,7 @@ from tests.support.factories import (
     _account,
     _category,
     _cost_center,
+    _person,
     _transaction,
 )
 
@@ -187,3 +189,27 @@ def test_cost_center_csv_lists_every_cost_center_under_a_filter(
     by_name = {row[0]: row for row in rows[1:]}
     assert set(by_name) == {"Household", "Personal"}
     assert by_name["Personal"][3] == format_decimal(-2500)
+
+
+def test_income_csv_lists_holders_unattributed_and_total(session: Session) -> None:
+    """The income CSV has one row per holder, then unattributed and total."""
+    account = _account(session)
+    work = _category(
+        session, key="category.work", kind=CategoryKind.INCOME, income_source="work"
+    )
+    rental = _category(
+        session,
+        key="category.rental",
+        kind=CategoryKind.INCOME,
+        income_source="rental",
+    )
+    ada = _person(session, name="Ada")
+    _transaction(session, account=account, category=work, person=ada, amount_minor=1000)
+    _transaction(session, account=account, category=rental, amount_minor=250)
+
+    assert _rows(income_csv(session)) == [
+        ["Holder", "Labor", "Rental", "Earned", "Other inflows"],
+        ["Ada", "10.00", "0.00", "10.00", "0.00"],
+        ["Unattributed", "0.00", "2.50", "2.50", "0.00"],
+        ["Total", "10.00", "2.50", "12.50", "0.00"],
+    ]

@@ -89,7 +89,7 @@ The working pages:
   new ones. An item still assigned by an active rule cannot be deactivated
   until the rule is changed. Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
-- **Reports** — the yearly summary and the cost-center view, with a cash
+- **Reports** — the yearly summary, cost-center and income views, with a cash
   versus real-cost selector, the Transactions filters and CSV export; see
   *Reports* below.
 - **Language** — the sidebar selector switches the interface between English
@@ -498,8 +498,8 @@ its source yourself.
 
 ## Reports
 
-The **Reports** page holds the first two reports: the **yearly summary** and
-the **cost-center view**. Both share the same account, category and cost
+The **Reports** page holds the **yearly summary**, the **cost-center view** and
+the **income view** (described below). The first two share the same account, category and cost
 center filters as the Transactions page (several values each, empty means no
 restriction), plus a period for the cost-center view. Every report has a
 **View** selector with two ways of looking at the same data:
@@ -568,9 +568,18 @@ community fees, repairs, insurance and property tax as expenses, and income
 plus expenses as the balance. The overview below lists *Flat A*, *Personal*
 and *Household* side by side so you can compare them.
 
+### Income view
+
+The income view lists income per holder, then unattributed income and a total.
+Each row splits into labor (work plus benefits), rental, earned (labor plus
+rental) and other inflows, which are not earned income. It is built on the
+profile-wide income helpers, so the account, category and cost center filters,
+the period and the Cash/Real cost selector do not apply to it, and amounts in
+different currencies are added together as plain decimals.
+
 ### CSV export
 
-Both reports have a **Download CSV** button that downloads what is shown,
+All three reports have a **Download CSV** button that downloads what is shown,
 respecting the chosen filters and view. The cost-center CSV holds the overview,
 one row per cost center and currency, so like the overview it lists every cost
 center whatever the cost center filter. Amounts are plain decimals with
