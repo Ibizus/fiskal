@@ -84,10 +84,16 @@ The working pages:
   center, day of the month, start month and optional end month), edit it,
   deactivate and reactivate it; see *Manual entries, recurring templates and
   the cash account* below.
-  Nothing is ever deleted: an item used by movements or rules is deactivated,
-  stays visible on the movements that already use it, and cannot be chosen for
-  new ones. An item still assigned by an active rule cannot be deactivated
-  until the rule is changed. Renaming a default item keeps its translation key
+  A rule can be deleted (after ticking the confirmation); deactivate it instead
+  to keep it. Deleting a rule reclassifies pending movements, and validated
+  movements keep their classification. A category or cost center you created can
+  be deleted only while nothing uses it (no movements, rules, templates or
+  accounts); once used it can only be deactivated, so reassign those movements
+  first if you want to delete it. Default items can only be deactivated.
+  A deactivated item stays visible on the movements that already use it and
+  cannot be chosen for new ones. An item still assigned by an active rule
+  cannot be deactivated until the rule is changed. Templates are never deleted.
+  Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
 - **Reports** — the yearly summary, cost-center and income views, with a cash
   versus real-cost selector, the Transactions filters and CSV export; see

@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 from fiskal.classification import (
     CatalogError,
     CategorySpec,
+    category_usage,
     create_category,
+    delete_category,
     set_category_active,
     update_category,
 )
@@ -24,6 +26,7 @@ from fiskal.services import list_categories
 from fiskal.ui.forms import FormValueError, format_optional_int, parse_optional_int
 from fiskal.ui.labels import category_label, description_text, help_text, status_marker
 from fiskal.ui.messages import flash
+from fiskal.ui.settings_delete import render_delete
 
 _KINDS = [member.value for member in CategoryKind]
 _NATURES = [member.value for member in CategoryNature]
@@ -125,6 +128,24 @@ def _render_create(session: Session) -> None:
     st.rerun()
 
 
+def _render_delete(session: Session, category: Category, key: str) -> bool:
+    used = category_usage(session, category.id)
+    reason = None
+    if category.name_key:
+        reason = translate("settings.delete_seed")
+    elif used:
+        reason = translate("settings.delete_in_use").format(count=used)
+    try:
+        return render_delete(
+            key,
+            lambda: delete_category(session, category.id),
+            blocked_reason=reason,
+        )
+    except CatalogError as exc:
+        st.error(exc.message())
+        return False
+
+
 def _render_item(session: Session, category: Category) -> None:
     key = f"settings_cat_{category.id}"
     title = f"{category_label(category)} {status_marker(category.is_active)}"
@@ -141,7 +162,10 @@ def _render_item(session: Session, category: Category) -> None:
             ),
             key=f"{key}_toggle",
         )
+        deleted = _render_delete(session, category, key)
     try:
+        if deleted:
+            st.rerun()
         if saved and spec is not None:
             update_category(session, category.id, spec)
             flash("success", translate("settings.saved"))

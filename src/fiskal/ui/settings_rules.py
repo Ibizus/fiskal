@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from fiskal.classification import (
     RuleNotFoundError,
     RuleSpec,
+    delete_rule,
     list_rules,
     set_rule_active,
     update_rule,
@@ -37,6 +38,7 @@ from fiskal.ui.labels import (
     transaction_type_label,
 )
 from fiskal.ui.messages import flash
+from fiskal.ui.settings_delete import render_delete
 
 _MODES = [member.value for member in RuleMatchMode]
 _TYPES = [
@@ -178,7 +180,15 @@ def _render_item(
             ),
             key=f"{key}_toggle",
         )
+        st.caption(translate("settings.delete_rule_help"))
+        deleted = render_delete(
+            key,
+            lambda: delete_rule(session, rule.id),
+            success_message=translate("settings.rule_deleted"),
+        )
     try:
+        if deleted:
+            st.rerun()
         if saved and spec is not None:
             update_rule(session, rule.id, spec)
             flash("success", translate("settings.rule_saved"))

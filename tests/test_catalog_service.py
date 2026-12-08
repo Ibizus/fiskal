@@ -12,6 +12,8 @@ from fiskal.classification import (
     CategorySpec,
     create_category,
     create_cost_center,
+    delete_category,
+    delete_cost_center,
     has_owner_cost_center,
     rename_cost_center,
     seed_neutral_data,
@@ -420,3 +422,98 @@ def test_description_text_falls_back_to_seed_help(session: Session) -> None:
     assert seeded is not None
     assert description_text(seeded) == help_text(seeded.name_key)
     assert description_text(None) == ""
+
+
+def test_unused_owner_cost_center_can_be_deleted(session: Session) -> None:
+    """A cost center nothing references is removed for good."""
+    center = create_cost_center(session, "Flat A")
+    center_id = center.id
+
+    delete_cost_center(session, center_id)
+
+    assert session.get(CostCenter, center_id) is None
+
+
+@pytest.mark.parametrize("user", ["transaction", "rule", "account"])
+def test_used_cost_center_cannot_be_deleted(session: Session, user: str) -> None:
+    """Any reference blocks deletion; the item survives and can be deactivated."""
+    center = create_cost_center(session, "Flat A")
+    account = _account(session)
+    if user == "transaction":
+        _transaction(session, account=account, cost_center=center)
+    elif user == "rule":
+        _rule(session, category=_category(session), cost_center=center)
+    else:
+        account.default_cost_center_id = center.id
+        session.commit()
+
+    with pytest.raises(CatalogError) as raised:
+        delete_cost_center(session, center.id)
+
+    assert raised.value.key == "settings.error.cost_center_in_use"
+    assert session.get(CostCenter, center.id) is not None
+
+
+def test_cost_center_deletable_after_reassigning_movements(session: Session) -> None:
+    """Once the movements point elsewhere, the item is unused and can go."""
+    old = create_cost_center(session, "Flat A")
+    new = create_cost_center(session, "Flat B")
+    txn = _transaction(session, account=_account(session), cost_center=old)
+    txn.cost_center_id = new.id
+    session.commit()
+    old_id = old.id
+
+    delete_cost_center(session, old_id)
+
+    assert session.get(CostCenter, old_id) is None
+
+
+def test_seed_items_cannot_be_deleted(session: Session) -> None:
+    """Default items are re-created by seeding, so only deactivation is allowed."""
+    seed_neutral_data(session)
+    center = session.query(CostCenter).filter(CostCenter.name_key.is_not(None)).first()
+    category = session.query(Category).filter(Category.name_key.is_not(None)).first()
+    assert center is not None
+    assert category is not None
+
+    with pytest.raises(CatalogError) as center_error:
+        delete_cost_center(session, center.id)
+    with pytest.raises(CatalogError) as category_error:
+        delete_category(session, category.id)
+
+    assert center_error.value.key == "settings.error.seed_not_deletable"
+    assert category_error.value.key == "settings.error.seed_not_deletable"
+
+
+def test_unused_owner_category_can_be_deleted(session: Session) -> None:
+    """A category nothing references is removed for good."""
+    category = create_category(session, _spec(name="Pets"))
+    category_id = category.id
+
+    delete_category(session, category_id)
+
+    assert session.get(Category, category_id) is None
+
+
+@pytest.mark.parametrize("user", ["transaction", "rule"])
+def test_used_category_cannot_be_deleted(session: Session, user: str) -> None:
+    """A movement or rule using the category blocks its deletion."""
+    category = create_category(session, _spec(name="Pets"))
+    if user == "transaction":
+        _transaction(session, account=_account(session), category=category)
+    else:
+        _rule(session, category=category)
+
+    with pytest.raises(CatalogError) as raised:
+        delete_category(session, category.id)
+
+    assert raised.value.key == "settings.error.category_in_use"
+    assert session.get(Category, category.id) is not None
+
+
+def test_delete_missing_items_raise(session: Session) -> None:
+    """Deleting an unknown id reports a missing item."""
+    with pytest.raises(CatalogError):
+        delete_cost_center(session, uuid4())
+    with pytest.raises(CatalogError):
+        delete_category(session, uuid4())

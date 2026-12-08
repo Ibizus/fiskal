@@ -1,13 +1,16 @@
-"""Create, edit and deactivate cost centers and categories.
+"""Create, edit, deactivate and delete cost centers and categories.
 
 Items the owner creates carry a plain-text ``custom_name``. Seed items carry a
 translation ``name_key``; renaming one stores a ``custom_name`` next to the key,
-so seeding (matched by key) never overwrites the owner's choice. Nothing is ever
-deleted: transactions, rules and accounts may reference an item, so it is
-deactivated instead, and deactivated items keep their label on the movements
-that already use them. An item still used by an active rule cannot be
-deactivated until the rule is changed, so a rule never silently keeps assigning
-a hidden item.
+so seeding (matched by key) never overwrites the owner's choice. Transactions,
+rules, templates and accounts may reference an item, so a used item is
+deactivated instead of deleted, and deactivated items keep their label on the
+movements that already use them. Default (seed) items are re-created by
+seeding, so they can only be deactivated. An owner item nothing references can
+be deleted; the domain refuses to delete a used one, so the
+reassign-then-delete rule does not depend on the interface. An item still used
+by an active rule cannot be deactivated until the rule is changed, so a rule
+never silently keeps assigning a hidden item.
 """
 
 from __future__ import annotations
@@ -19,7 +22,14 @@ from uuid import UUID
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
-from fiskal.db.models import Account, Category, CostCenter, Rule, Transaction
+from fiskal.db.models import (
+    Account,
+    Category,
+    CostCenter,
+    RecurringTemplate,
+    Rule,
+    Transaction,
+)
 from fiskal.domain.enums import (
     CategoryKind,
     CategoryNature,
@@ -225,6 +235,46 @@ def set_cost_center_active(
     return cost_center
 
 
+def _references(session: Session, model: Any, column: str, item_id: UUID) -> int:
+    return _count(
+        session,
+        select(func.count())
+        .select_from(model)
+        .where(getattr(model, column) == item_id),
+    )
+
+
+def cost_center_usage(session: Session, cost_center_id: UUID) -> int:
+    """Count the records that reference a cost center and block its deletion."""
+    return (
+        _references(session, Transaction, "cost_center_id", cost_center_id)
+        + _references(session, Rule, "cost_center_id", cost_center_id)
+        + _references(session, RecurringTemplate, "cost_center_id", cost_center_id)
+        + _references(session, Account, "default_cost_center_id", cost_center_id)
+    )
+
+
+def category_usage(session: Session, category_id: UUID) -> int:
+    """Count the records that reference a category and block its deletion."""
+    return (
+        _references(session, Transaction, "category_id", category_id)
+        + _references(session, Rule, "category_id", category_id)
+        + _references(session, RecurringTemplate, "category_id", category_id)
+    )
+
+
+def delete_cost_center(session: Session, cost_center_id: UUID) -> None:
+    """Delete a cost center nothing references; a used one can only be deactivated."""
+    cost_center = _get_cost_center(session, cost_center_id)
+    if cost_center.name_key:
+        raise CatalogError("settings.error.seed_not_deletable")
+    used = cost_center_usage(session, cost_center_id)
+    if used:
+        raise CatalogError("settings.error.cost_center_in_use", count=used)
+    session.delete(cost_center)
+    session.commit()
+
+
 def has_owner_cost_center(session: Session) -> bool:
     """Return whether the owner created at least one active cost center."""
     return (
@@ -323,6 +373,18 @@ def update_category(
     category.description = description
     session.commit()
     return category
+
+
+def delete_category(session: Session, category_id: UUID) -> None:
+    """Delete a category nothing references; a used one can only be deactivated."""
+    category = _get_category(session, category_id)
+    if category.name_key:
+        raise CatalogError("settings.error.seed_not_deletable")
+    used = category_usage(session, category_id)
+    if used:
+        raise CatalogError("settings.error.category_in_use", count=used)
+    session.delete(category)
+    session.commit()
 
 
 def set_category_active(
