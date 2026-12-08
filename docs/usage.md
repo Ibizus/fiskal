@@ -211,9 +211,9 @@ A **manual entry** is a single movement you type by hand, for example a
 one-off cash purchase. On the **Transactions** page open **New manual entry**,
 then choose the account, date, description, amount, type, category, cost
 center and an optional note, and press **Create entry**. Manual entries are
-created validated and are fully editable; open **Edit or delete a manual
-entry** on the same page to change them, or tick the confirmation box and
-press **Delete entry** to remove one.
+created validated and are fully editable; choose one in **Edit a movement**
+on the same page to change it, or tick the confirmation box and press
+**Delete entry** to remove it.
 
 The sign of the amount must match the type, the same way imported movements
 are signed: an expense is negative (-30.00), income and refunds are positive
