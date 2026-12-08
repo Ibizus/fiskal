@@ -1,8 +1,8 @@
 """Transactions page: filter, list, create, edit and delete transactions.
 
-Imported bank rows keep their restricted editing through the Validate page
-(ADR 0007); this page creates manual entries and offers full editing and
-deletion for manual and template-generated rows only.
+Any listed movement can be selected for editing. Manual and template-generated
+rows are fully editable and deletable; imported bank rows only allow their note
+and, while not validated by hand, their classification (ADR 0007).
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 import streamlit as st
 from sqlalchemy.orm import Session
 
-from fiskal.classification import ValidationError, return_to_queue
+from fiskal.classification import ValidationError, return_to_queue, validate_transaction
 from fiskal.db.models import Category, CostCenter, Transaction
 from fiskal.domain.enums import (
     CategoryNature,
@@ -24,7 +24,7 @@ from fiskal.entries import (
     ManualEntrySpec,
     create_manual_entry,
     delete_manual_entry,
-    list_editable_entries,
+    update_imported_note,
     update_manual_entry,
 )
 from fiskal.i18n import translate
@@ -342,24 +342,126 @@ def _render_entry_editor(session: Session, txn: Transaction) -> None:
         st.error(exc.message())
 
 
-def _render_edit_entry(session: Session) -> None:
-    entries = list_editable_entries(session)
-    with st.expander(translate("transactions.edit_entry")):
-        if not entries:
-            st.caption(translate("transactions.no_editable_entries"))
-            return
-        chosen = st.selectbox(
-            translate("transactions.select_entry"),
-            entries,
-            format_func=_entry_label,
-            key="edit_entry_select",
+def _classification_editable(txn: Transaction) -> bool:
+    """Return whether an imported row's classification may still be changed."""
+    if txn.paired_transaction_id is not None:
+        return False
+    return txn.status == TransactionStatus.PENDING.value or txn.validated_by_rule
+
+
+def _render_imported_editor(session: Session, txn: Transaction) -> None:
+    prefix = f"edit_imported_{txn.id}"
+    st.caption(translate("transactions.imported_locked"))
+    editable = _classification_editable(txn)
+    categories = list_categories(session, active_only=False)
+    category_choices = _active_with_current(
+        categories, next((c for c in categories if c.id == txn.category_id), None)
+    )
+    cost_centers = list_cost_centers(session, active_only=False)
+    cost_center_choices = _active_with_current(
+        cost_centers,
+        next((c for c in cost_centers if c.id == txn.cost_center_id), None),
+    )
+    if not editable:
+        st.caption(
+            translate(
+                "transactions.paired_locked"
+                if txn.paired_transaction_id is not None
+                else "transactions.classification_locked"
+            )
         )
-        _render_entry_editor(session, chosen)
+    with st.form(f"transactions_edit_imported_form_{txn.id}"):
+        chosen_type = category = cost_center = None
+        if editable:
+            chosen_type = st.selectbox(
+                translate("transactions.type"),
+                _ENTRY_TYPES,
+                index=_entry_type_index(txn.transaction_type),
+                format_func=transaction_type_label,
+                key=f"{prefix}_type",
+            )
+            category = st.selectbox(
+                translate("transactions.category"),
+                [None, *category_choices],
+                index=none_first_index(
+                    [c.id for c in category_choices], txn.category_id
+                ),
+                format_func=lambda item: (
+                    translate("validate.choose_category")
+                    if item is None
+                    else category_label(item)
+                ),
+                key=f"{prefix}_category",
+            )
+            cost_center = st.selectbox(
+                translate("transactions.cost_center"),
+                [None, *cost_center_choices],
+                index=none_first_index(
+                    [c.id for c in cost_center_choices], txn.cost_center_id
+                ),
+                format_func=lambda item: (
+                    translate("common.none")
+                    if item is None
+                    else cost_center_label(item)
+                ),
+                key=f"{prefix}_cost_center",
+            )
+        note = st.text_area(
+            translate("transactions.note"),
+            value=txn.note or "",
+            key=f"{prefix}_note",
+        )
+        saved = st.form_submit_button(
+            translate(
+                "transactions.save_imported_validate"
+                if editable
+                else "transactions.save_imported"
+            ),
+            key=f"{prefix}_save",
+        )
+    if not saved:
+        return
+    try:
+        if editable:
+            if category is None:
+                st.error(translate("validate.category_required"))
+                return
+            validate_transaction(
+                session,
+                txn.id,
+                transaction_type=chosen_type,
+                category_id=category.id,
+                cost_center_id=cost_center.id if cost_center is not None else None,
+                person_id=txn.person_id,
+            )
+        update_imported_note(session, txn.id, note)
+    except ValidationError as exc:
+        st.error(str(exc))
+        return
+    except EntriesError as exc:
+        st.error(exc.message())
+        return
+    flash("success", translate("transactions.movement_saved"))
+    st.rerun()
+
+
+def _render_edit_movement(session: Session, transactions: list[Transaction]) -> None:
+    """Let the owner pick any listed movement and edit what ADR 0007 allows."""
+    with st.expander(translate("transactions.edit_movement")):
+        chosen = st.selectbox(
+            translate("transactions.select_movement"),
+            transactions,
+            format_func=_entry_label,
+            key="edit_movement_select",
+        )
+        if chosen.is_manual:
+            _render_entry_editor(session, chosen)
+        else:
+            _render_imported_editor(session, chosen)
 
 
 def _render_entries(session: Session) -> None:
     _render_create_entry(session)
-    _render_edit_entry(session)
 
 
 def _render_catalog_filters(
@@ -530,6 +632,7 @@ def _render_table(session: Session) -> None:
                 translate("transactions.person"): person_label(
                     persons_by_id.get(txn.person_id)
                 ),
+                translate("transactions.note"): txn.note or "",
                 translate("transactions.origin"): _origin_label(txn),
                 translate("transactions.status"): _row_status_label(txn),
                 translate("transactions.amount"): format_minor(
@@ -538,6 +641,7 @@ def _render_table(session: Session) -> None:
             }
         )
     st.dataframe(rows, use_container_width=True, hide_index=True)
+    _render_edit_movement(session, transactions)
     if by_rule:
         _render_send_back(session, transactions)
 

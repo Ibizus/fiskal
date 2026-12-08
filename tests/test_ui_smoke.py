@@ -1225,3 +1225,27 @@ def _category_position(profile: Path, kind: CategoryKind) -> int:
     with factory() as session:
         categories = list_categories(session)
     return next(i for i, c in enumerate(categories) if c.kind == kind.value)
+
+
+def test_transactions_edits_imported_note(isolated_profile: Path) -> None:
+    """An imported movement's note can be edited; its bank data stays intact."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = _account(session)
+        txn = _transaction(session, account=account, status=TransactionStatus.VALIDATED)
+        txn_id = txn.id
+        description = txn.original_description
+        amount = txn.amount_minor
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.text_area(key=f"edit_imported_{txn_id}_note").input("Paid by card")
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Movement saved." in [s.value for s in app.success]
+    with factory() as session:
+        stored = session.get(Transaction, txn_id)
+        assert stored.note == "Paid by card"
+        assert stored.original_description == description
+        assert stored.amount_minor == amount

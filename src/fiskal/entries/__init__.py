@@ -6,6 +6,7 @@ never handled here (ADR 0007).
 """
 
 from fiskal.entries.errors import EntriesError
+from fiskal.entries.imported_edits import update_imported_note
 from fiskal.entries.manual_entries import (
     ENTRY_TYPES,
     ManualEntrySpec,
@@ -37,6 +38,7 @@ __all__ = [
     "list_editable_entries",
     "list_templates",
     "set_template_active",
+    "update_imported_note",
     "update_manual_entry",
     "update_template",
 ]

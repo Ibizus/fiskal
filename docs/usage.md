@@ -226,6 +226,16 @@ choose account *Wallet*, the purchase date, description "Coffee", amount
 -2.50, type *Expense*, category *Food* and cost center *Personal*. The entry
 appears in the Transactions table marked *Manual*.
 
+### Editing a movement and its notes
+
+The **Transactions** table has a **Note** column. To edit any listed movement,
+open **Edit a movement** below the table and choose it. Manual entries open the
+full editor described above. Imported bank movements never allow changes to the
+date, description, amount or balance; you can edit the **note** and, while the
+movement is pending or was validated by a rule, its type, category and cost
+center (saving then validates it). Once you validate a movement by hand, or
+when it is part of an internal transfer, only its note can be changed.
+
 ### Recurring templates
 
 A **recurring template** is a rule you define once that creates one movement
