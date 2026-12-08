@@ -37,6 +37,7 @@ from fiskal.importers.base import (
     build_match_key,
     field_values,
 )
+from fiskal.month_close import closed_month_of
 
 # Imported movements are unclassified, so origin only holds a placeholder. It
 # means something once category_id is set; classification keys off category_id.
@@ -154,6 +155,15 @@ def import_statement(
         new_transactions.append(txn)
         existing_identity_keys.add(txn.identity_key)
 
+    closed_month = closed_month_of(
+        session, [new_txn.operation_date for new_txn in new_transactions]
+    )
+    if closed_month is not None:
+        raise ImporterError(
+            f"the statement adds movements to the closed month {closed_month:%Y-%m}; "
+            "reopen it to import them"
+        )
+
     imported = [existing_txn for existing_txn in existing if not existing_txn.is_manual]
     continuity_ok = _check_continuity(imported, transactions, warnings)
 
@@ -258,8 +268,8 @@ def revert_import(session: Session, import_id: UUID) -> None:
     An import can only be reverted while none of its transactions has been
     validated by hand or paired as an internal transfer; transactions that a
     rule validated automatically do not block it; rejected pair decisions that
-    involve its transactions are deleted with them. The closed-month guard
-    will be added with the month-close feature.
+    involve its transactions are deleted with them. An import with a
+    transaction in a closed month cannot be reverted.
     """
     import_row = session.get(Import, import_id)
     if import_row is None:
@@ -270,6 +280,14 @@ def revert_import(session: Session, import_id: UUID) -> None:
             select(Transaction).where(Transaction.import_id == import_id)
         ).scalars()
     )
+    closed_month = closed_month_of(
+        session, [txn.operation_date for txn in transactions]
+    )
+    if closed_month is not None:
+        raise ImportRevertError(
+            f"cannot revert an import with movements in the closed month "
+            f"{closed_month:%Y-%m}"
+        )
     for txn in transactions:
         if (
             txn.status == TransactionStatus.VALIDATED.value

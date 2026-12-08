@@ -97,6 +97,8 @@ The working pages:
   cannot be deactivated until the rule is changed. Templates are never deleted.
   Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
+- **Month close** — close a month once its review is done and reopen it when
+  you must change it; see *Closing a month* below.
 - **Reports** — the yearly summary, cost-center and income views, with a cash
   versus real-cost selector, the Transactions filters and CSV export; see
   *Reports* below.
@@ -358,7 +360,34 @@ again. You can undo a confirmed pair later; both sides return to their default
 type and pending status. Pairing never changes imported bank fields.
 
 A pair cannot be confirmed or undone when either side was validated by hand.
-A movement a rule validated automatically can still be paired.
+A movement a rule validated automatically can still be paired. Movements in a
+closed month are not proposed, and a pair that touches a closed month cannot be
+confirmed, rejected or undone (see *Closing a month*).
+
+## Closing a month
+
+Once you have reviewed a month, close it on the **Month close** page. The page
+lists every month that has movements with its movement count, how many are
+still pending and whether it is open or closed. A month can only be closed when
+none of its movements is pending, so finish the Validate queue first. A month
+is the calendar month of the movement's operation date.
+
+A closed month is frozen:
+
+- an import that would add a movement to it is rejected as a whole (nothing is
+  written) and an import with movements in it cannot be reverted; re-importing
+  movements that are already loaded still works;
+- rules, the by-concept groups and explicit rule reapplication leave its
+  movements alone, and validating, correcting or sending back a movement of it
+  is refused;
+- manual entries cannot be created, edited, moved into or deleted from it, and
+  recurring templates do not generate entries for it;
+- internal-transfer pairing ignores its movements, and a pair that touches it
+  cannot be confirmed, rejected or undone.
+
+To change something, select the month and press **Reopen month**. Every close
+and reopen is recorded and shown in the history at the bottom of the page.
+Closing again is possible once the review is done again.
 
 ## Classifying a large history by concept
 

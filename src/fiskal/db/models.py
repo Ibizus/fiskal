@@ -543,3 +543,42 @@ class RejectedPair(Base):
         DateTime,
         default=lambda: datetime.now(UTC),
     )
+
+
+class ClosedMonth(Base):
+    """A calendar month the owner closed after reviewing it.
+
+    ``month`` is the first day of the month. While a row exists, imports,
+    reclassification, manual entries and internal-transfer pairing refuse to
+    touch the transactions whose ``operation_date`` falls in that month.
+    Reopening deletes the row and records the event in ``MonthCloseEvent``.
+    """
+
+    __tablename__ = "closed_months"
+
+    month: Mapped[date] = mapped_column(Date, primary_key=True)
+    closed_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(UTC),
+    )
+
+
+class MonthCloseEvent(Base):
+    """An audit entry for closing or reopening a month."""
+
+    __tablename__ = "month_close_events"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    month: Mapped[date] = mapped_column(Date, index=True)
+    action: Mapped[str] = mapped_column(String(10))
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(UTC),
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('closed', 'reopened')",
+            name="ck_month_close_events_action",
+        ),
+    )

@@ -497,6 +497,10 @@ and the reopening is recorded. The month-close task must also guard internal
 transfer pairing: transactions in a closed month are not proposed, and pairs
 that touch a closed month cannot be confirmed or undone.
 
+A month is the calendar month of the transaction's operation date. It can be
+closed only when it has movements and none of them is pending. Closing and
+reopening are both stored in an event log that the Month close page shows.
+
 ## Bulk history import
 
 Importing years of history is a guided mode: transactions are grouped by

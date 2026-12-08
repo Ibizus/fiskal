@@ -32,6 +32,7 @@ from fiskal.entries.manual_entries import (
     _check_classification,
     clean_description,
 )
+from fiskal.month_close import closed_months
 
 MAX_DESCRIPTION_LENGTH = 255
 MIN_DAY_OF_MONTH = 1
@@ -230,9 +231,13 @@ def _generate_for_template(
     if account is None:
         raise EntriesError("entries.error.account_missing")
     generated = _generated_months(session, template.id)
+    closed = closed_months(session)
     created = 0
     for year, month in _iter_months(template.start_month, end):
         if (year, month) in generated:
+            continue
+        if date(year, month, 1) in closed:
+            # A closed month receives nothing; it is generated after reopening.
             continue
         day = _day_in_month(year, month, template.day_of_month)
         session.add(

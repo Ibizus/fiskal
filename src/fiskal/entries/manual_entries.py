@@ -23,6 +23,7 @@ from fiskal.domain.enums import (
     TransactionType,
 )
 from fiskal.entries.errors import EntriesError
+from fiskal.month_close import closed_month_of
 
 MAX_DESCRIPTION_LENGTH = 500
 MAX_NOTE_LENGTH = 1000
@@ -159,12 +160,20 @@ def _check_classification(
     return type_enum
 
 
+def _require_open_month(session: Session, *days: date) -> None:
+    """Raise when any of ``days`` falls in a closed month."""
+    closed = closed_month_of(session, days)
+    if closed is not None:
+        raise EntriesError("entries.error.month_closed", month=f"{closed:%Y-%m}")
+
+
 def create_manual_entry(session: Session, spec: ManualEntrySpec) -> Transaction:
     """Create a validated, fully editable manual entry.
 
     The entry is created validated because the owner chose the classification
     while typing it; it never enters the validation queue.
     """
+    _require_open_month(session, spec.operation_date)
     account = _active_account(session, spec.account_id)
     description = clean_description(spec.description, MAX_DESCRIPTION_LENGTH)
     type_enum = _check_classification(
@@ -212,6 +221,7 @@ def update_manual_entry(
         raise EntriesError("entries.error.not_found")
     if not is_fully_editable(txn):
         raise EntriesError("entries.error.not_editable")
+    _require_open_month(session, txn.operation_date, spec.operation_date)
     account = _active_account(session, spec.account_id)
     description = clean_description(spec.description, MAX_DESCRIPTION_LENGTH)
     type_enum = _check_classification(
@@ -248,6 +258,7 @@ def delete_manual_entry(session: Session, transaction_id: UUID) -> Transaction:
         raise EntriesError("entries.error.not_found")
     if not is_fully_editable(txn):
         raise EntriesError("entries.error.not_editable")
+    _require_open_month(session, txn.operation_date)
     session.delete(txn)
     session.commit()
     return txn

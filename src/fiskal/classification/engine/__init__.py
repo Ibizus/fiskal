@@ -41,6 +41,7 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
+from fiskal.month_close import outside_closed_months
 
 _ORIGIN_PLACEHOLDER = ClassificationOrigin.MANUAL.value
 
@@ -157,17 +158,22 @@ def _load_unclassified(
         Transaction.status == TransactionStatus.PENDING.value,
         Transaction.category_id.is_(None),
         Transaction.paired_transaction_id.is_(None),
+        outside_closed_months(session),
     )
     if transaction_ids is not None:
         statement = statement.where(Transaction.id.in_(transaction_ids))
     return list(session.execute(statement).scalars())
 
 
-def reclassify_target_condition() -> ColumnElement[bool]:
-    """Return the condition selecting the rows ``reclassify_pending`` resets."""
+def reclassify_target_condition(session: Session) -> ColumnElement[bool]:
+    """Return the condition selecting the rows ``reclassify_pending`` resets.
+
+    Rows in a closed month are never reset.
+    """
     rule_origin = ClassificationOrigin.RULE.value
     return and_(
         Transaction.paired_transaction_id.is_(None),
+        outside_closed_months(session),
         or_(
             and_(
                 Transaction.status == TransactionStatus.PENDING.value,
@@ -189,7 +195,7 @@ def reclassify_target_condition() -> ColumnElement[bool]:
 def _load_reclassify_targets(
     session: Session, transaction_ids: Sequence[UUID] | None
 ) -> list[Transaction]:
-    statement = select(Transaction).where(reclassify_target_condition())
+    statement = select(Transaction).where(reclassify_target_condition(session))
     if transaction_ids is not None:
         statement = statement.where(Transaction.id.in_(transaction_ids))
     return list(session.execute(statement).scalars())

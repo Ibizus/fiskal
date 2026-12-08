@@ -26,6 +26,7 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
+from fiskal.month_close import closed_month_of, outside_closed_months
 
 
 class ValidationError(Exception):
@@ -71,6 +72,11 @@ def _required_category_kind(transaction_type: TransactionType) -> CategoryKind:
     return CategoryKind.EXPENSE
 
 
+def _require_open_month(session: Session, txn: Transaction) -> None:
+    if closed_month_of(session, [txn.operation_date]) is not None:
+        raise ValidationError("the month is closed; reopen it to change this movement")
+
+
 def _is_rule_validated(txn: Transaction) -> bool:
     return txn.status == TransactionStatus.VALIDATED.value and txn.validated_by_rule
 
@@ -101,6 +107,7 @@ def return_to_queue(session: Session, transaction_id: UUID) -> Transaction:
         raise ValidationError("transaction not found")
     if not _is_rule_validated(txn):
         raise ValidationError("only rule-validated transactions can be sent back")
+    _require_open_month(session, txn)
     txn.origin = ClassificationOrigin.MANUAL.value
     txn.rule_id = None
     txn.validated_by_rule = False
@@ -181,6 +188,7 @@ def validate_transaction(
         raise ValidationError("transaction is already validated")
     if txn.paired_transaction_id is not None:
         raise ValidationError("cannot validate an internal transfer")
+    _require_open_month(session, txn)
 
     txn.transaction_type = type_enum.value
     txn.category_id = category_id
@@ -229,6 +237,7 @@ def validate_pending_in_bulk(
         person_id=person_id,
     )
     validated = 0
+    open_months = outside_closed_months(session)
     for start in range(0, len(transaction_ids), _BULK_CHUNK_SIZE):
         chunk = transaction_ids[start : start + _BULK_CHUNK_SIZE]
         result = session.execute(
@@ -237,6 +246,7 @@ def validate_pending_in_bulk(
                 Transaction.id.in_(chunk),
                 Transaction.status == TransactionStatus.PENDING.value,
                 Transaction.paired_transaction_id.is_(None),
+                open_months,
             )
             .values(
                 transaction_type=type_enum.value,

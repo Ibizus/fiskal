@@ -23,8 +23,8 @@ also validates *other* pending movements that contain its pattern and
 classifies the next imports.
 ``preview_group`` counts both sets without writing, so the owner sees the real
 number of affected movements before confirming. Either way the rows feed
-history suggestions. Closed months do not exist yet; the pairing guards that
-do exist are respected, see ``guided_groups``.
+history suggestions. Rows in a closed month are never validated or returned to
+pending, and the pairing guards are respected, see ``guided_groups``.
 
 What an undo does
 -----------------
@@ -78,6 +78,7 @@ from fiskal.domain.rule_matching import (
     condition_matches,
     validate_condition,
 )
+from fiskal.month_close import outside_closed_months
 
 _UNDO_CHUNK_SIZE = 500
 
@@ -228,7 +229,7 @@ def preview_group(
             Transaction.counterparty,
             Transaction.amount_minor,
             Transaction.operation_date,
-        ).where(reclassify_target_condition())
+        ).where(reclassify_target_condition(session))
     )
     other_rows = sum(
         1
@@ -375,7 +376,9 @@ def _return_to_pending(
     for start in range(0, len(transaction_ids), _UNDO_CHUNK_SIZE):
         chunk = transaction_ids[start : start + _UNDO_CHUNK_SIZE]
         statement = update(Transaction).where(
-            Transaction.id.in_(chunk), *_still_as_confirmed()
+            Transaction.id.in_(chunk),
+            *_still_as_confirmed(),
+            outside_closed_months(session),
         )
         if action_id is not None:
             statement = statement.where(Transaction.guided_action_id == action_id)
