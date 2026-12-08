@@ -181,11 +181,15 @@ def _render_item(
             key=f"{key}_toggle",
         )
         st.caption(translate("settings.delete_rule_help"))
-        deleted = render_delete(
-            key,
-            lambda: delete_rule(session, rule.id),
-            success_message=translate("settings.rule_deleted"),
-        )
+        try:
+            deleted = render_delete(
+                key,
+                lambda: delete_rule(session, rule.id),
+                success_message=translate("settings.rule_deleted"),
+            )
+        except RuleNotFoundError as exc:
+            st.error(str(exc))
+            deleted = False
     try:
         if deleted:
             st.rerun()
