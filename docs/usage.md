@@ -489,9 +489,10 @@ one-offs). Earned income is labor plus rental; other inflows are not income and
 only help the cash balance, so they never count in earned income. All amounts
 are integer minor units. Income in a category without an income source counts
 as other inflows. Like the yearly summary, the helpers leave out pending and
-unclassified movements; each accepts an optional year and the shared report
-filters, and `income_summaries` keeps each currency apart. Rental income is not split by property
-share; use the Transactions filters instead.
+unclassified movements. `income_by_holder`, `unattributed_income`,
+`total_income` and `income_summaries` accept an optional year and the shared
+report filters, and `income_summaries` keeps each currency apart. Rental income
+is not split by property share; use the Transactions filters instead.
 
 An existing profile is not migrated: seeding adds the new work, benefit, rental
 and other income categories next to the old single income category, which
@@ -502,8 +503,8 @@ its source yourself.
 ## Reports
 
 The **Reports** page holds the **yearly summary**, the **cost-center view** and
-the **income view** (described below). All three share the same account, category and cost
-center filters as the Transactions page (several values each, empty means no
+the **income view** (described below). All three share the same account,
+category and cost center filters as the Transactions page (several values each, empty means no
 restriction), plus a year for the yearly summary and the income view and a
 period for the cost-center view. The yearly summary and the cost-center view
 have a **View** selector with two ways of looking at the same data:

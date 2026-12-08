@@ -427,9 +427,9 @@ Six Streamlit pages in the core:
 4. **Overview**: current month against the 12-month average; default view merges
    all accounts, with a filter for one or several accounts; fixed and variable
    spending; savings; active notices; newly detected recurrences.
-5. **Reports**: annual matrix by category and month, cost-center view, cash
-   versus real-cost selector; default view merges all accounts, with a filter
-   for one or several accounts.
+5. **Reports**: annual matrix by category and month, cost-center view, income
+   view, cash versus real-cost selector; default view merges all accounts,
+   with a filter for one or several accounts.
 6. **Settings**: rules, cost centers, categories, recurring templates,
    accounts, language. Implemented so far: cost centers (create, rename,
    deactivate, reactivate), categories (kind, fixed or variable, income
@@ -459,8 +459,9 @@ All reports are queries over `transactions`; none stores its own totals.
 The yearly summary and the cost-center view share one cash versus real-cost
 selector and reuse the Transactions filters (account, category and cost center,
 each optional and multi-valued), plus a year for the yearly summary and a period
-for the cost-center view. Cash view places every movement on its operation
-date. Real-cost view spreads a prorated movement evenly across the calendar
+for the cost-center view. The income view reuses the same filters and year,
+places every movement on its operation date and has no view selector. Cash
+view places every movement on its operation date. Real-cost view spreads a prorated movement evenly across the calendar
 months from its proration start month through its end month inclusive, using
 integer arithmetic with the remainder distributed to the earliest months so the
 months always add back to the exact amount (ADR 0001). A movement without a
@@ -474,12 +475,12 @@ The reports count cash-account movements, manual entries and
 template-generated entries as real spending, and exclude internal transfers,
 unclassified and pending rows, reporting how many movements were left out and
 why. Refunds net against their category. Movements in more than one currency are
-never added together; each currency is reported separately. Both implemented
-reports can be downloaded as CSV with English headers, plain decimal amounts and
-the currency in its own column.
+never added together; each currency is reported separately. All three
+implemented reports can be downloaded as CSV with English headers, plain
+decimal amounts and the currency in its own column.
 
-The income view and the recurring-charge report are not implemented yet; the
-recurring-charge report belongs to the month-close and detector task.
+The recurring-charge report is not implemented yet; it belongs to the
+month-close and detector task.
 
 Deviation alerts and manual budget caps are deferred to a later version; they
 are a query layer on top and require no model change.
