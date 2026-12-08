@@ -432,15 +432,17 @@ Six Streamlit pages in the core:
    with a filter for one or several accounts.
 6. **Settings**: rules, cost centers, categories, recurring templates,
    accounts, language. Implemented so far: cost centers (create, rename,
-   deactivate, reactivate), categories (kind, fixed or variable, income
-   source, default proration months, proration anchor), rules (list, edit,
-   deactivate, reactivate; changes reclassify only pending movements),
+   deactivate, reactivate, delete while unused), categories (kind, fixed or
+   variable, income source, default proration months, proration anchor,
+   delete while unused), rules (list, edit, deactivate, reactivate, delete;
+   changes reclassify only pending movements),
    recurring templates (create, edit, deactivate, reactivate; never delete)
    and the interface language. Language is stored in a `profile_settings`
    key-value table of the profile database and applied to every page; it
    defaults to English when unset. User-created items store a plain
    `custom_name`; default items keep a translation key and an optional
-   `custom_name` that wins when present. Items are never deleted, only
+   `custom_name` that wins when present. Default items and items in use by
+   movements, rules, templates or accounts are never deleted, only
    deactivated. Accounts editing and detector thresholds remain to be built.
 
 ## Reports

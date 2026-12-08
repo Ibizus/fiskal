@@ -469,8 +469,9 @@ rental income and other inflows. Categories and cost centers are installed idemp
 overwrite user-customised names or delete a stored row: a cost center you already
 have, including an old *Work* one, stays as it is and is never re-created after
 you remove it. Rule seeding is a first-run action: seed rules
-are installed only while the profile has no rules at all, so a deleted or
-edited seed rule never comes back on a later run. Restoring the default rules
+are installed once and a profile setting records that, so a deleted or edited
+seed rule never comes back on a later run, even after every rule is deleted
+(a profile that already has rules counts as seeded). Restoring the default rules
 would be a separate, explicit feature:
 
 ```python
