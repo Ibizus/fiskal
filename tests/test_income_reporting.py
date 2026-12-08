@@ -5,12 +5,17 @@ All data is synthetic; no personal or bank-specific information is used.
 
 from __future__ import annotations
 
+from datetime import date
+from functools import partial
+
 from sqlalchemy.orm import Session
 
-from fiskal.domain.enums import CategoryKind, TransactionType
+from fiskal.domain.enums import CategoryKind, TransactionStatus, TransactionType
+from fiskal.reports.helpers import TransactionFilter
 from fiskal.reports.income import (
     earned_income_minor,
     income_by_holder,
+    income_summaries,
     labor_income_minor,
     other_inflows_minor,
     rental_income_minor,
@@ -21,8 +26,10 @@ from tests.support.factories import (
     _account,
     _category,
     _person,
-    _transaction,
 )
+from tests.support.factories import _transaction as _any_transaction
+
+_transaction = partial(_any_transaction, status=TransactionStatus.VALIDATED)
 
 
 def _income_category(session: Session, *, key: str, income_source: str | None):
@@ -143,44 +150,90 @@ def test_income_without_a_source_counts_as_other(session: Session) -> None:
     assert breakdown.earned_minor == 0
 
 
-def test_uncategorized_income_counts_as_other(session: Session) -> None:
-    """An unclassified pending inflow counts as other income everywhere."""
-    account = _account(session)
-    ada = _person(session, name="Ada")
-
-    unattributed_amount = 3_000
-    attributed_amount = 1_500
-    _transaction(session, account=account, amount_minor=unattributed_amount)
-    _transaction(session, account=account, person=ada, amount_minor=attributed_amount)
-
-    total = total_income(session)
-    assert total.other_minor == unattributed_amount + attributed_amount
-    assert total.earned_minor == 0
-    assert unattributed_income(session).other_minor == unattributed_amount
-    holders = income_by_holder(session)
-    assert [holder.person_name for holder in holders] == ["Ada"]
-    assert holders[0].breakdown.other_minor == attributed_amount
-    assert holders[0].breakdown.earned_minor == 0
-
-
-def test_other_and_uncategorized_inflows_are_not_earned(session: Session) -> None:
-    """Other and uncategorized inflows never count toward earned income."""
+def test_pending_and_uncategorized_income_are_left_out(session: Session) -> None:
+    """Pending or uncategorized income is left out, as in the yearly summary."""
     account = _account(session)
     work = _income_category(session, key="category.work", income_source="work")
-    other = _income_category(session, key="category.other", income_source="other")
+    ada = _person(session, name="Ada")
 
     wages = 50_000
-    gift = 9_000
-    uncategorized = 1_000
     _transaction(session, account=account, category=work, amount_minor=wages)
-    _transaction(session, account=account, category=other, amount_minor=gift)
-    _transaction(session, account=account, amount_minor=uncategorized)
+    _any_transaction(
+        session, account=account, category=work, person=ada, amount_minor=7_000
+    )
+    _transaction(session, account=account, amount_minor=1_000)
+    _transaction(session, account=account, person=ada, amount_minor=1_500)
 
-    breakdown = total_income(session)
-    assert breakdown.labor_minor == wages
-    assert breakdown.rental_minor == 0
-    assert breakdown.other_minor == gift + uncategorized
-    assert breakdown.earned_minor == wages
+    total = total_income(session)
+    assert total.labor_minor == wages
+    assert total.other_minor == 0
+    assert income_by_holder(session) == []
+    assert unattributed_income(session).labor_minor == wages
+
+
+def test_income_is_scoped_to_the_year_and_filters(session: Session) -> None:
+    """A year keeps only that year's income; the report filters apply."""
+    account = _account(session)
+    other_account = _account(session, name="Other")
+    work = _income_category(session, key="category.work", income_source="work")
+
+    in_year = 10_000
+    earlier = 20_000
+    other = 40_000
+    _transaction(
+        session,
+        account=account,
+        category=work,
+        amount_minor=in_year,
+        operation_date=date(2024, 3, 1),
+    )
+    _transaction(
+        session,
+        account=account,
+        category=work,
+        amount_minor=earlier,
+        operation_date=date(2023, 3, 1),
+    )
+    _transaction(
+        session,
+        account=other_account,
+        category=work,
+        amount_minor=other,
+        operation_date=date(2024, 6, 1),
+    )
+
+    assert total_income(session).labor_minor == in_year + earlier + other
+    assert total_income(session, 2024).labor_minor == in_year + other
+    only_first = TransactionFilter(account_ids=(account.id,))
+    assert total_income(session, 2024, filters=only_first).labor_minor == in_year
+
+
+def test_income_summaries_keep_currencies_apart(session: Session) -> None:
+    """Each currency gets its own summary; amounts are never added together."""
+    account = _account(session)
+    work = _income_category(session, key="category.work", income_source="work")
+    ada = _person(session, name="Ada")
+
+    euros = 10_000
+    dollars = 3_000
+    _transaction(
+        session, account=account, category=work, person=ada, amount_minor=euros
+    )
+    _transaction(
+        session,
+        account=account,
+        category=work,
+        amount_minor=dollars,
+        currency_code="USD",
+    )
+
+    summaries = {item.currency_code: item for item in income_summaries(session)}
+    assert set(summaries) == {"EUR", "USD"}
+    assert [h.person_name for h in summaries["EUR"].holders] == ["Ada"]
+    assert summaries["EUR"].total.labor_minor == euros
+    assert summaries["USD"].holders == ()
+    assert summaries["USD"].unattributed.labor_minor == dollars
+    assert summaries["USD"].total.labor_minor == dollars
 
 
 def test_refunds_and_transfers_are_not_income(session: Session) -> None:

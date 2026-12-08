@@ -17,12 +17,7 @@ from sqlalchemy.orm import Session
 from fiskal.db.models import Category, CostCenter
 from fiskal.i18n import translate
 from fiskal.reports.cost_centers import CostCenterReport
-from fiskal.reports.income import (
-    IncomeBreakdown,
-    income_by_holder,
-    total_income,
-    unattributed_income,
-)
+from fiskal.reports.income import IncomeBreakdown, IncomeSummary
 from fiskal.reports.yearly_summary import YearlyReport
 
 _ENGLISH = "en"
@@ -139,9 +134,10 @@ def cost_center_csv(session: Session, report: CostCenterReport) -> str:
     return buffer.getvalue()
 
 
-def _income_row(label: str, breakdown: IncomeBreakdown) -> list[str]:
+def _income_row(label: str, currency: str, breakdown: IncomeBreakdown) -> list[str]:
     return [
         label,
+        currency,
         format_decimal(breakdown.labor_minor),
         format_decimal(breakdown.rental_minor),
         format_decimal(breakdown.earned_minor),
@@ -149,13 +145,20 @@ def _income_row(label: str, breakdown: IncomeBreakdown) -> list[str]:
     ]
 
 
-def income_csv(session: Session) -> str:
-    """Build the income view CSV text: one row per holder, then the totals."""
+def income_csv(summaries: tuple[IncomeSummary, ...]) -> str:
+    """Build the income view CSV text for ``summaries``.
+
+    Each currency gets one row per holder, then unattributed and total rows.
+    """
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["Holder", "Labor", "Rental", "Earned", "Other inflows"])
-    for holder in income_by_holder(session):
-        writer.writerow(_income_row(holder.person_name, holder.breakdown))
-    writer.writerow(_income_row("Unattributed", unattributed_income(session)))
-    writer.writerow(_income_row("Total", total_income(session)))
+    writer.writerow(
+        ["Holder", "Currency", "Labor", "Rental", "Earned", "Other inflows"]
+    )
+    for summary in summaries:
+        currency = summary.currency_code
+        for holder in summary.holders:
+            writer.writerow(_income_row(holder.person_name, currency, holder.breakdown))
+        writer.writerow(_income_row("Unattributed", currency, summary.unattributed))
+        writer.writerow(_income_row("Total", currency, summary.total))
     return buffer.getvalue()

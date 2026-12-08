@@ -16,6 +16,7 @@ from fiskal.domain.enums import (
     CategoryKind,
     ClassificationOrigin,
     RuleOrigin,
+    TransactionStatus,
     TransactionType,
 )
 from fiskal.domain.seed import DEFAULT_CATEGORIES, DEFAULT_COST_CENTERS, DEFAULT_RULES
@@ -248,6 +249,7 @@ def test_seed_keeps_legacy_income_category_on_existing_profile(
         category=legacy,
         amount_minor=amount,
         origin=ClassificationOrigin.RULE,
+        status=TransactionStatus.VALIDATED,
     )
 
     result = seed_neutral_data(session)

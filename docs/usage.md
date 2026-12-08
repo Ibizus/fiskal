@@ -474,6 +474,7 @@ ready:
 from fiskal.reports.income import (
     earned_income_minor,
     income_by_holder,
+    income_summaries,
     labor_income_minor,
     other_inflows_minor,
     rental_income_minor,
@@ -486,8 +487,10 @@ Only work (including benefits) and rental are income. Income is split into
 labor income (work plus benefits), rental income and other inflows (gifts and
 one-offs). Earned income is labor plus rental; other inflows are not income and
 only help the cash balance, so they never count in earned income. All amounts
-are integer minor units. Income without a category, or in a category without an
-income source, counts as other inflows. Rental income is not split by property
+are integer minor units. Income in a category without an income source counts
+as other inflows. Like the yearly summary, the helpers leave out pending and
+unclassified movements; each accepts an optional year and the shared report
+filters, and `income_summaries` keeps each currency apart. Rental income is not split by property
 share; use the Transactions filters instead.
 
 An existing profile is not migrated: seeding adds the new work, benefit, rental
@@ -499,10 +502,11 @@ its source yourself.
 ## Reports
 
 The **Reports** page holds the **yearly summary**, the **cost-center view** and
-the **income view** (described below). The first two share the same account, category and cost
+the **income view** (described below). All three share the same account, category and cost
 center filters as the Transactions page (several values each, empty means no
-restriction), plus a period for the cost-center view. Every report has a
-**View** selector with two ways of looking at the same data:
+restriction), plus a year for the yearly summary and the income view and a
+period for the cost-center view. The yearly summary and the cost-center view
+have a **View** selector with two ways of looking at the same data:
 
 - **Cash** puts every movement on the date it was paid.
 - **Real cost** spreads a prorated movement evenly across the calendar months
@@ -572,10 +576,11 @@ and *Household* side by side so you can compare them.
 
 The income view lists income per holder, then unattributed income and a total.
 Each row splits into labor (work plus benefits), rental, earned (labor plus
-rental) and other inflows, which are not earned income. It is built on the
-profile-wide income helpers, so the account, category and cost center filters,
-the period and the Cash/Real cost selector do not apply to it, and amounts in
-different currencies are added together as plain decimals.
+rental) and other inflows, which are not earned income. It covers the year
+chosen for the yearly summary, placing each movement on its operation date, and
+the account, category and cost center filters apply to it; the Cash/Real cost
+selector does not. Like the yearly summary it leaves out pending and
+unclassified movements, and each currency is shown in its own table.
 
 ### CSV export
 

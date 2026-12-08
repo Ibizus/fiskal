@@ -20,6 +20,7 @@ from fiskal.reports.csv_export import (
     yearly_summary_csv,
 )
 from fiskal.reports.helpers import TransactionFilter
+from fiskal.reports.income import income_summaries
 from fiskal.reports.views import ReportView
 from fiskal.reports.yearly_summary import build_yearly_report
 from tests.support.factories import (
@@ -192,7 +193,11 @@ def test_cost_center_csv_lists_every_cost_center_under_a_filter(
 
 
 def test_income_csv_lists_holders_unattributed_and_total(session: Session) -> None:
-    """The income CSV has one row per holder, then unattributed and total."""
+    """The income CSV has one row per holder, then unattributed and total.
+
+    Only the chosen year's validated, categorized income is exported, and each
+    currency keeps its own rows.
+    """
     account = _account(session)
     work = _category(
         session, key="category.work", kind=CategoryKind.INCOME, income_source="work"
@@ -204,12 +209,42 @@ def test_income_csv_lists_holders_unattributed_and_total(session: Session) -> No
         income_source="rental",
     )
     ada = _person(session, name="Ada")
-    _transaction(session, account=account, category=work, person=ada, amount_minor=1000)
-    _transaction(session, account=account, category=rental, amount_minor=250)
+    validated = TransactionStatus.VALIDATED
+    _transaction(
+        session,
+        account=account,
+        category=work,
+        person=ada,
+        amount_minor=1000,
+        status=validated,
+    )
+    _transaction(
+        session, account=account, category=rental, amount_minor=250, status=validated
+    )
+    _transaction(
+        session,
+        account=account,
+        category=work,
+        amount_minor=400,
+        status=validated,
+        currency_code="USD",
+    )
+    _transaction(session, account=account, category=work, amount_minor=700)
+    _transaction(session, account=account, amount_minor=800, status=validated)
+    _transaction(
+        session,
+        account=account,
+        category=work,
+        amount_minor=900,
+        status=validated,
+        operation_date=date(YEAR - 1, 6, 1),
+    )
 
-    assert _rows(income_csv(session)) == [
-        ["Holder", "Labor", "Rental", "Earned", "Other inflows"],
-        ["Ada", "10.00", "0.00", "10.00", "0.00"],
-        ["Unattributed", "0.00", "2.50", "2.50", "0.00"],
-        ["Total", "10.00", "2.50", "12.50", "0.00"],
+    assert _rows(income_csv(income_summaries(session, YEAR))) == [
+        ["Holder", "Currency", "Labor", "Rental", "Earned", "Other inflows"],
+        ["Ada", "EUR", "10.00", "0.00", "10.00", "0.00"],
+        ["Unattributed", "EUR", "0.00", "2.50", "2.50", "0.00"],
+        ["Total", "EUR", "10.00", "2.50", "12.50", "0.00"],
+        ["Unattributed", "USD", "4.00", "0.00", "4.00", "0.00"],
+        ["Total", "USD", "4.00", "0.00", "4.00", "0.00"],
     ]

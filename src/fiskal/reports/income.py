@@ -5,6 +5,11 @@ benefits plus rental; gifts and one-off inflows are ``other`` and count in the
 cash balance but not in earned income. Refunds, savings and internal transfers
 are never income.
 
+Only validated, categorized income movements count, exactly as in the yearly
+summary. Every helper takes an optional year (by operation date) and the
+shared report filters. The plain helpers add every currency together; use
+:func:`income_summaries` to keep currencies apart.
+
 All amounts are computed from integer minor units.
 """
 
@@ -16,8 +21,10 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from fiskal.db.models import Category, Person, Transaction
+from fiskal.db.models import Category, Person
 from fiskal.domain.enums import IncomeSource, TransactionType
+from fiskal.reports.helpers import TransactionFilter, matching_transactions
+from fiskal.reports.yearly_summary import exclusion_reason
 
 
 @dataclass(frozen=True)
@@ -67,34 +74,42 @@ def _add(
     return replace(breakdown, other_minor=breakdown.other_minor + amount)
 
 
-def _income_rows(session: Session) -> list[tuple[UUID | None, str | None, int]]:
-    """Return (person, income source, amount) for every income transaction.
+_IncomeRow = tuple[UUID | None, str | None, str, int]
 
-    An income transaction without a category has no source and counts as other.
+
+def _income_rows(
+    session: Session, year: int | None, filters: TransactionFilter | None
+) -> list[_IncomeRow]:
+    """Return (person, income source, currency, amount) for counted income.
+
+    Only income movements matching ``filters`` and, when ``year`` is given,
+    whose operation date falls in that year are kept. Movements the yearly
+    summary leaves out (pending or without a category) are left out here too.
     """
-    rows = session.execute(
-        select(
-            Transaction.person_id,
-            Category.income_source,
-            Transaction.amount_minor,
+    sources = {
+        category.id: category.income_source
+        for category in session.execute(select(Category)).scalars()
+    }
+    return [
+        (
+            txn.person_id,
+            sources.get(txn.category_id),
+            txn.currency_code,
+            txn.amount_minor,
         )
-        .outerjoin(Category, Transaction.category_id == Category.id)
-        .where(Transaction.transaction_type == TransactionType.INCOME.value)
-    ).all()
-    return [(person_id, source, amount) for person_id, source, amount in rows]
+        for txn in matching_transactions(session, filters)
+        if txn.transaction_type == TransactionType.INCOME.value
+        and exclusion_reason(txn) is None
+        and (year is None or txn.operation_date.year == year)
+    ]
 
 
-def income_by_holder(session: Session) -> list[HolderIncome]:
-    """Return attributed income grouped by holder, sorted by name.
-
-    Only income attributed to a person is returned here; unattributed income is
-    reported separately by :func:`unattributed_income`.
-    """
+def _holders(session: Session, rows: list[_IncomeRow]) -> list[HolderIncome]:
     persons = {
         person.id: person.name for person in session.execute(select(Person)).scalars()
     }
     holders: dict[UUID, IncomeBreakdown] = {}
-    for person_id, source, amount in _income_rows(session):
+    for person_id, source, _, amount in rows:
         if person_id is None:
             continue
         holders[person_id] = _add(
@@ -112,24 +127,90 @@ def income_by_holder(session: Session) -> list[HolderIncome]:
     return result
 
 
-def unattributed_income(session: Session) -> IncomeBreakdown:
-    """Return income not attributed to any holder, in minor units.
-
-    Unattributed income is not personal (for example shared rental income).
-    """
+def _unattributed(rows: list[_IncomeRow]) -> IncomeBreakdown:
     breakdown = IncomeBreakdown()
-    for person_id, source, amount in _income_rows(session):
+    for person_id, source, _, amount in rows:
         if person_id is None:
             breakdown = _add(breakdown, source, amount)
     return breakdown
 
 
-def total_income(session: Session) -> IncomeBreakdown:
-    """Return income across the whole profile, in minor units."""
+def _total(rows: list[_IncomeRow]) -> IncomeBreakdown:
     breakdown = IncomeBreakdown()
-    for _, source, amount in _income_rows(session):
+    for _, source, _, amount in rows:
         breakdown = _add(breakdown, source, amount)
     return breakdown
+
+
+def income_by_holder(
+    session: Session,
+    year: int | None = None,
+    *,
+    filters: TransactionFilter | None = None,
+) -> list[HolderIncome]:
+    """Return attributed income grouped by holder, sorted by name.
+
+    Only income attributed to a person is returned here; unattributed income is
+    reported separately by :func:`unattributed_income`.
+    """
+    return _holders(session, _income_rows(session, year, filters))
+
+
+def unattributed_income(
+    session: Session,
+    year: int | None = None,
+    *,
+    filters: TransactionFilter | None = None,
+) -> IncomeBreakdown:
+    """Return income not attributed to any holder, in minor units.
+
+    Unattributed income is not personal (for example shared rental income).
+    """
+    return _unattributed(_income_rows(session, year, filters))
+
+
+def total_income(
+    session: Session,
+    year: int | None = None,
+    *,
+    filters: TransactionFilter | None = None,
+) -> IncomeBreakdown:
+    """Return income across the whole profile, in minor units."""
+    return _total(_income_rows(session, year, filters))
+
+
+@dataclass(frozen=True)
+class IncomeSummary:
+    """Income for one currency: per holder, unattributed and total."""
+
+    currency_code: str
+    holders: tuple[HolderIncome, ...]
+    unattributed: IncomeBreakdown
+    total: IncomeBreakdown
+
+
+def income_summaries(
+    session: Session,
+    year: int | None = None,
+    *,
+    filters: TransactionFilter | None = None,
+) -> tuple[IncomeSummary, ...]:
+    """Return one income summary per currency, sorted by currency code.
+
+    Amounts in different currencies are never added together.
+    """
+    by_currency: dict[str, list[_IncomeRow]] = {}
+    for row in _income_rows(session, year, filters):
+        by_currency.setdefault(row[2], []).append(row)
+    return tuple(
+        IncomeSummary(
+            currency_code=currency,
+            holders=tuple(_holders(session, rows)),
+            unattributed=_unattributed(rows),
+            total=_total(rows),
+        )
+        for currency, rows in sorted(by_currency.items())
+    )
 
 
 def labor_income_minor(session: Session) -> int:

@@ -1056,7 +1056,10 @@ def test_reports_page_renders_both_reports(isolated_profile: Path) -> None:
 
 
 def test_reports_page_renders_income_view(isolated_profile: Path) -> None:
-    """The income view lists holders, unattributed income and the total."""
+    """The income view lists holders, unattributed income and the total.
+
+    It follows the yearly summary's year and leaves out pending movements.
+    """
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         seed_neutral_data(session)
@@ -1068,25 +1071,25 @@ def test_reports_page_renders_income_view(isolated_profile: Path) -> None:
             income_source="work",
         )
         ada = _person(session, name="Ada")
-        _transaction(
-            session,
-            account=account,
-            category=work,
-            person=ada,
-            amount_minor=5000,
-            transaction_type=TransactionType.INCOME,
-            status=TransactionStatus.VALIDATED,
-        )
-        _transaction(
-            session,
-            account=account,
-            category=work,
-            amount_minor=300,
-            transaction_type=TransactionType.INCOME,
-            status=TransactionStatus.VALIDATED,
-        )
+        for amount, person, status, when in (
+            (5000, ada, TransactionStatus.VALIDATED, date(2024, 3, 15)),
+            (300, None, TransactionStatus.VALIDATED, date(2024, 4, 15)),
+            (700, None, TransactionStatus.PENDING, date(2024, 5, 15)),
+            (900, ada, TransactionStatus.VALIDATED, date(2023, 5, 15)),
+        ):
+            _transaction(
+                session,
+                account=account,
+                category=work,
+                person=person,
+                amount_minor=amount,
+                transaction_type=TransactionType.INCOME,
+                status=status,
+                operation_date=when,
+            )
 
     app = AppTest.from_file(str(PAGES_DIR / "5_Reports.py")).run()
+    app.selectbox(key="reports_year").set_value(2024).run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert "Income view" in [s.value for s in app.subheader]
