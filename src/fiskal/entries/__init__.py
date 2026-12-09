@@ -5,7 +5,7 @@ them, keeping Streamlit pages thin. Imported bank data is immutable and is
 never handled here (ADR 0007).
 """
 
-from fiskal.entries.errors import EntriesError
+from fiskal.entries.errors import ClosedMonthsError, EntriesError
 from fiskal.entries.imported_edits import update_imported_note
 from fiskal.entries.manual_entries import (
     ENTRY_TYPES,
@@ -27,6 +27,7 @@ from fiskal.entries.recurring_templates import (
 
 __all__ = [
     "ENTRY_TYPES",
+    "ClosedMonthsError",
     "EntriesError",
     "ManualEntrySpec",
     "RecurringTemplateSpec",

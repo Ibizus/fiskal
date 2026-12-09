@@ -2,10 +2,15 @@
 
 Any listed movement can be selected for editing. Manual and template-generated
 rows are fully editable and deletable; imported bank rows only allow their note
-and, while not validated by hand, their classification (ADR 0007).
+and, while not validated by hand, their classification (ADR 0007). A change to
+a manual or template-generated row that touches a closed month is applied only
+after the owner confirms a warning listing it.
 """
 
 from __future__ import annotations
+
+from datetime import date
+from uuid import UUID
 
 import streamlit as st
 from sqlalchemy.orm import Session
@@ -39,6 +44,7 @@ from fiskal.services import (
     list_cost_centers,
     list_persons,
 )
+from fiskal.ui import closed_months_ack
 from fiskal.ui.filters import (
     render_account_filter,
     render_category_cost_center_filters,
@@ -83,6 +89,7 @@ _STATUS_OPTIONS = [
 _NATURE_OPTIONS = [None, CategoryNature.FIXED.value, CategoryNature.VARIABLE.value]
 _INCOME_SOURCE_OPTIONS = [None, *(source.value for source in IncomeSource)]
 LIST_LIMIT = 500
+_ACK_KEY = "transactions_entry"
 
 
 def _type_option_label(value: str | None) -> str:
@@ -133,6 +140,30 @@ def _active_with_current(options: list[object], current: object | None) -> list[
     if current is not None and current not in active:
         active.append(current)
     return active
+
+
+def _create(spec: ManualEntrySpec) -> closed_months_ack.Operation:
+    def operation(session: Session, months: tuple[date, ...]) -> str:
+        create_manual_entry(session, spec, acknowledged_closed_months=months)
+        return translate("transactions.entry_created")
+
+    return operation
+
+
+def _update(txn_id: UUID, spec: ManualEntrySpec) -> closed_months_ack.Operation:
+    def operation(session: Session, months: tuple[date, ...]) -> str:
+        update_manual_entry(session, txn_id, spec, acknowledged_closed_months=months)
+        return translate("transactions.entry_saved")
+
+    return operation
+
+
+def _delete(txn_id: UUID) -> closed_months_ack.Operation:
+    def operation(session: Session, months: tuple[date, ...]) -> str:
+        delete_manual_entry(session, txn_id, acknowledged_closed_months=months)
+        return translate("transactions.entry_deleted")
+
+    return operation
 
 
 def _render_create_entry(session: Session) -> None:
@@ -198,27 +229,20 @@ def _render_create_entry(session: Session) -> None:
         return
     try:
         amount_minor = parse_amount_minor(amount_text)
-        create_manual_entry(
-            session,
-            ManualEntrySpec(
-                account_id=account.id,
-                operation_date=op_date,
-                description=description,
-                amount_minor=amount_minor,
-                transaction_type=chosen_type,
-                category_id=category.id,
-                cost_center_id=cost_center.id if cost_center is not None else None,
-                note=note or None,
-            ),
-        )
     except FormValueError:
         st.error(translate("entries.error.amount_invalid"))
         return
-    except EntriesError as exc:
-        st.error(exc.message())
-        return
-    flash("success", translate("transactions.entry_created"))
-    st.rerun()
+    spec = ManualEntrySpec(
+        account_id=account.id,
+        operation_date=op_date,
+        description=description,
+        amount_minor=amount_minor,
+        transaction_type=chosen_type,
+        category_id=category.id,
+        cost_center_id=cost_center.id if cost_center is not None else None,
+        note=note or None,
+    )
+    closed_months_ack.attempt(session, _ACK_KEY, _create(spec))
 
 
 def _render_entry_editor(session: Session, txn: Transaction) -> None:
@@ -305,41 +329,31 @@ def _render_entry_editor(session: Session, txn: Transaction) -> None:
         translate("transactions.delete_entry"), key=f"{prefix}_delete_button"
     )
 
-    try:
-        if saved:
-            if category is None:
-                st.error(translate("validate.category_required"))
-                return
-            try:
-                amount_minor = parse_amount_minor(amount_text)
-            except FormValueError:
-                st.error(translate("entries.error.amount_invalid"))
-                return
-            update_manual_entry(
-                session,
-                txn.id,
-                ManualEntrySpec(
-                    account_id=account.id,
-                    operation_date=op_date,
-                    description=description,
-                    amount_minor=amount_minor,
-                    transaction_type=chosen_type,
-                    category_id=category.id,
-                    cost_center_id=cost_center.id if cost_center is not None else None,
-                    note=note or None,
-                ),
-            )
-            flash("success", translate("transactions.entry_saved"))
-            st.rerun()
-        if deleted:
-            if not confirmed:
-                st.error(translate("transactions.delete_not_confirmed"))
-                return
-            delete_manual_entry(session, txn.id)
-            flash("success", translate("transactions.entry_deleted"))
-            st.rerun()
-    except EntriesError as exc:
-        st.error(exc.message())
+    if saved:
+        if category is None:
+            st.error(translate("validate.category_required"))
+            return
+        try:
+            amount_minor = parse_amount_minor(amount_text)
+        except FormValueError:
+            st.error(translate("entries.error.amount_invalid"))
+            return
+        spec = ManualEntrySpec(
+            account_id=account.id,
+            operation_date=op_date,
+            description=description,
+            amount_minor=amount_minor,
+            transaction_type=chosen_type,
+            category_id=category.id,
+            cost_center_id=cost_center.id if cost_center is not None else None,
+            note=note or None,
+        )
+        closed_months_ack.attempt(session, _ACK_KEY, _update(txn.id, spec))
+    if deleted:
+        if not confirmed:
+            st.error(translate("transactions.delete_not_confirmed"))
+            return
+        closed_months_ack.attempt(session, _ACK_KEY, _delete(txn.id))
 
 
 def _classification_editable(txn: Transaction) -> bool:
@@ -480,6 +494,7 @@ def _render_edit_movement(session: Session, transactions: list[Transaction]) -> 
 
 
 def _render_entries(session: Session) -> None:
+    closed_months_ack.render(session, _ACK_KEY)
     _render_create_entry(session)
 
 

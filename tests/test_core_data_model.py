@@ -1094,3 +1094,30 @@ def test_month_close_downgrade_with_closed_month_is_refused(tmp_path: Path) -> N
     assert result.returncode != 0
     assert "closed months" in result.stderr
     assert _MONTH_CLOSE_REVISION in _run_alembic(db_path, "current").stdout
+
+
+def test_month_close_log_accepts_manual_change_with_months(tmp_path: Path) -> None:
+    """The migrated log stores a manual change with its months, nothing else."""
+    db_path = tmp_path / "month-close-manual.db"
+    _run_alembic(db_path, "upgrade", "head")
+    insert = (
+        "INSERT INTO month_close_events (id, month, action, months, occurred_at) "
+        "VALUES (?, '2024-01-01', ?, '2024-01, 2024-02', '2024-03-01 00:00:00')"
+    )
+    with make_engine(f"sqlite:///{db_path}").begin() as connection:
+        connection.exec_driver_sql(insert, ("a" * 32, "manual"))
+    with (
+        pytest.raises(IntegrityError),
+        make_engine(f"sqlite:///{db_path}").begin() as connection,
+    ):
+        connection.exec_driver_sql(insert, ("b" * 32, "edited"))
+    with make_engine(f"sqlite:///{db_path}").connect() as connection:
+        rows = connection.exec_driver_sql(
+            "SELECT action, months FROM month_close_events"
+        ).all()
+    assert rows == [("manual", "2024-01, 2024-02")]
+
+    result = _run_alembic(
+        db_path, "downgrade", _BEFORE_MONTH_CLOSE_REVISION, check=False
+    )
+    assert result.returncode != 0

@@ -3,9 +3,11 @@
 A month is identified by its first day and covers the transactions whose
 ``operation_date`` falls in it. Closing is manual and only allowed once the
 month's review is done (no pending, unpaired movement is left). A closed month
-rejects import, reclassification, manual entries and internal-transfer pairing
-until it is explicitly reopened, and both closing and reopening are recorded in
-an event log.
+rejects import, reclassification and internal-transfer pairing until it is
+explicitly reopened. Manual entries and user-initiated template generation may
+still change it, but only when the caller acknowledges every closed month
+affected. Closing, reopening and every acknowledged manual change are recorded
+in one event log.
 
 The enforcement lives here and in the services that call these helpers, not in
 the UI: every service that writes transactions asks :func:`closed_month_of` or
@@ -14,7 +16,7 @@ filters with :func:`outside_closed_months`.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -26,6 +28,7 @@ from fiskal.domain.enums import TransactionStatus
 
 ACTION_CLOSED = "closed"
 ACTION_REOPENED = "reopened"
+ACTION_MANUAL = "manual"
 _DECEMBER = 12
 
 
@@ -58,13 +61,47 @@ def closed_months(session: Session) -> set[date]:
     return set(session.execute(select(ClosedMonth.month)).scalars())
 
 
-def closed_month_of(session: Session, days: Iterable[date]) -> date | None:
-    """Return the earliest closed month that contains any of ``days``, if any."""
+def closed_months_among(session: Session, days: Iterable[date]) -> tuple[date, ...]:
+    """Return the closed months that contain any of ``days``, oldest first."""
     wanted = {month_start(day) for day in days}
     if not wanted:
-        return None
-    closed = sorted(wanted & closed_months(session))
+        return ()
+    return tuple(sorted(wanted & closed_months(session)))
+
+
+def closed_month_of(session: Session, days: Iterable[date]) -> date | None:
+    """Return the earliest closed month that contains any of ``days``, if any."""
+    closed = closed_months_among(session, days)
     return closed[0] if closed else None
+
+
+def format_months(months: Iterable[date]) -> str:
+    """Return ``months`` as a comma-separated ``YYYY-MM`` list."""
+    return ", ".join(f"{month:%Y-%m}" for month in months)
+
+
+def unacknowledged(months: Iterable[date], acknowledged: Iterable[date]) -> bool:
+    """Return whether any of ``months`` is missing from ``acknowledged``."""
+    covered = {month_start(month) for month in acknowledged}
+    return any(month not in covered for month in months)
+
+
+def record_manual_change(session: Session, months: Sequence[date]) -> None:
+    """Log one acknowledged manual change to the closed ``months``.
+
+    The caller commits it together with the change itself. Nothing is logged
+    when ``months`` is empty.
+    """
+    if not months:
+        return
+    session.add(
+        MonthCloseEvent(
+            month=min(months),
+            action=ACTION_MANUAL,
+            months=format_months(sorted(months)),
+            occurred_at=datetime.now(UTC),
+        )
+    )
 
 
 def outside_closed_months(
@@ -196,7 +233,7 @@ def list_month_statuses(session: Session) -> list[MonthStatus]:
 
 
 def list_events(session: Session, *, limit: int = 50) -> list[MonthCloseEvent]:
-    """Return the most recent close and reopen events, newest first."""
+    """Return the most recent close, reopen and manual-change events, newest first."""
     return list(
         session.execute(
             select(MonthCloseEvent)
@@ -208,17 +245,22 @@ def list_events(session: Session, *, limit: int = 50) -> list[MonthCloseEvent]:
 
 __all__ = [
     "ACTION_CLOSED",
+    "ACTION_MANUAL",
     "ACTION_REOPENED",
     "MonthCloseError",
     "MonthStatus",
     "close_month",
     "closed_month_of",
     "closed_months",
+    "closed_months_among",
+    "format_months",
     "list_events",
     "list_month_statuses",
     "month_start",
     "next_month",
     "outside_closed_months",
     "pending_count",
+    "record_manual_change",
     "reopen_month",
+    "unacknowledged",
 ]

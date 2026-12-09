@@ -21,6 +21,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     false,
     true,
@@ -549,9 +550,10 @@ class ClosedMonth(Base):
     """A calendar month the owner closed after reviewing it.
 
     ``month`` is the first day of the month. While a row exists, imports,
-    reclassification, manual entries and internal-transfer pairing refuse to
-    touch the transactions whose ``operation_date`` falls in that month.
-    Reopening deletes the row and records the event in ``MonthCloseEvent``.
+    reclassification and internal-transfer pairing refuse to touch the
+    transactions whose ``operation_date`` falls in that month, and manual
+    changes need an explicit acknowledgement. Reopening deletes the row and
+    records the event in ``MonthCloseEvent``.
     """
 
     __tablename__ = "closed_months"
@@ -564,13 +566,19 @@ class ClosedMonth(Base):
 
 
 class MonthCloseEvent(Base):
-    """An audit entry for closing or reopening a month."""
+    """An audit entry for closing or reopening a month, or a manual change.
+
+    A manual change (``action`` ``manual``) is one acknowledged operation on
+    closed months: ``month`` is the earliest of them and ``months`` lists them
+    all. Close and reopen events leave ``months`` empty.
+    """
 
     __tablename__ = "month_close_events"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     month: Mapped[date] = mapped_column(Date, index=True)
     action: Mapped[str] = mapped_column(String(10))
+    months: Mapped[str | None] = mapped_column(Text, default=None)
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=lambda: datetime.now(UTC),
@@ -578,7 +586,7 @@ class MonthCloseEvent(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "action IN ('closed', 'reopened')",
+            "action IN ('closed', 'reopened', 'manual')",
             name="ck_month_close_events_action",
         ),
     )

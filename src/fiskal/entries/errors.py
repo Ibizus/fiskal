@@ -6,7 +6,10 @@ classification package, so the same failure message works in every language.
 
 from __future__ import annotations
 
+from datetime import date
+
 from fiskal.i18n import translate
+from fiskal.month_close import format_months
 
 
 class EntriesError(Exception):
@@ -25,3 +28,16 @@ class EntriesError(Exception):
     def message(self, locale: str | None = None) -> str:
         """Return the translated reason, in the active locale by default."""
         return translate(self.key, locale).format(**self.params)
+
+
+class ClosedMonthsError(EntriesError):
+    """Raised when a change touches closed months the caller did not acknowledge.
+
+    ``months`` lists every closed month the change affects, oldest first, so
+    the interface can show them and retry with all of them acknowledged.
+    """
+
+    def __init__(self, months: tuple[date, ...]) -> None:
+        """Store the affected closed months."""
+        super().__init__("entries.error.month_closed", months=format_months(months))
+        self.months = months

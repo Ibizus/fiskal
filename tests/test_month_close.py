@@ -21,6 +21,7 @@ from fiskal.classification import (
     reject_pair,
     return_to_queue,
     undo_guided_action,
+    undo_guided_rows,
     unpair,
     validate_transaction,
 )
@@ -28,11 +29,20 @@ from fiskal.classification.engine import (
     apply_reapply_validated,
     preview_reapply_validated,
 )
+from fiskal.classification.guided_actions import GuidedError
 from fiskal.classification.validation_service import (
     ValidationError,
     validate_pending_in_bulk,
 )
-from fiskal.db.models import ClosedMonth, MonthCloseEvent, Transaction
+from fiskal.db.models import (
+    ClosedMonth,
+    GuidedAction,
+    MonthCloseEvent,
+    RecurringTemplate,
+    RecurringTemplateMonth,
+    Rule,
+    Transaction,
+)
 from fiskal.domain.enums import (
     CategoryKind,
     ClassificationOrigin,
@@ -42,11 +52,16 @@ from fiskal.domain.enums import (
 )
 from fiskal.domain.transfer_pairing import PairingError
 from fiskal.entries import (
-    EntriesError,
+    ClosedMonthsError,
     ManualEntrySpec,
+    RecurringTemplateSpec,
     create_manual_entry,
+    create_template,
     delete_manual_entry,
+    generate_missing_months,
+    set_template_active,
     update_manual_entry,
+    update_template,
 )
 from fiskal.importers.base import (
     ImportedTransaction,
@@ -57,6 +72,7 @@ from fiskal.importers.base import (
 )
 from fiskal.importers.service import import_statement, revert_import
 from fiskal.month_close import (
+    ACTION_MANUAL,
     MonthCloseError,
     close_month,
     closed_months,
@@ -69,6 +85,10 @@ from tests.support.factories import _account, _category, _cost_center, _transact
 GROUP_SIZE = 2
 JAN = date(2024, 1, 1)
 FEB = date(2024, 2, 1)
+MAR = date(2024, 3, 1)
+ENTRY_AMOUNT = -500
+EDITED_AMOUNT = -700
+TEMPLATE_AMOUNT = -3000
 _RULE_DEFAULTS = {
     "person_id": None,
     "amount_min_minor": None,
@@ -320,36 +340,211 @@ def test_revert_import_in_closed_month_is_rejected(session: Session) -> None:
         revert_import(session, result.import_id)
 
 
-def test_manual_entries_refuse_closed_month(session: Session) -> None:
-    """Create, update and delete refuse a closed month, old or new date."""
+def _entry_spec(session: Session, day: date) -> ManualEntrySpec:
     account = _account(session)
     category = _category(session, kind=CategoryKind.EXPENSE)
-    spec = ManualEntrySpec(
+    return ManualEntrySpec(
         account_id=account.id,
-        operation_date=date(2024, 1, 4),
+        operation_date=day,
         description="Cash",
-        amount_minor=-500,
+        amount_minor=ENTRY_AMOUNT,
         transaction_type=TransactionType.EXPENSE,
         category_id=category.id,
         cost_center_id=None,
     )
+
+
+def _manual_events(session: Session) -> list[MonthCloseEvent]:
+    return list(
+        session.execute(
+            select(MonthCloseEvent).where(MonthCloseEvent.action == ACTION_MANUAL)
+        ).scalars()
+    )
+
+
+def test_manual_entry_in_closed_month_needs_acknowledgement(session: Session) -> None:
+    """Create, update and delete in a closed month are refused unless acknowledged."""
+    spec = _entry_spec(session, date(2024, 1, 4))
     entry = create_manual_entry(session, spec)
     close_month(session, JAN)
-    with pytest.raises(EntriesError) as created:
-        create_manual_entry(session, spec)
-    assert created.value.key == "entries.error.month_closed"
-    assert "2024-01" in created.value.message("en")
-    with pytest.raises(EntriesError):
-        update_manual_entry(session, entry.id, spec)
-    with pytest.raises(EntriesError):
-        delete_manual_entry(session, entry.id)
 
-    reopen_month(session, JAN)
+    with pytest.raises(ClosedMonthsError) as created:
+        create_manual_entry(session, spec)
+    assert created.value.months == (JAN,)
+    assert "2024-01" in created.value.message("en")
+    with pytest.raises(ClosedMonthsError):
+        create_manual_entry(session, spec, acknowledged_closed_months=(FEB,))
+    edited = ManualEntrySpec(**{**spec.__dict__, "amount_minor": EDITED_AMOUNT})
+    with pytest.raises(ClosedMonthsError):
+        update_manual_entry(session, entry.id, edited)
+    with pytest.raises(ClosedMonthsError):
+        delete_manual_entry(session, entry.id)
+    session.refresh(entry)
+    assert entry.amount_minor == ENTRY_AMOUNT
+    assert session.execute(select(Transaction)).scalars().all() == [entry]
+    assert _manual_events(session) == []
+
+    second = create_manual_entry(session, spec, acknowledged_closed_months=(JAN,))
+    update_manual_entry(session, entry.id, edited, acknowledged_closed_months=(JAN,))
+    delete_manual_entry(session, second.id, acknowledged_closed_months=(JAN,))
+    session.refresh(entry)
+    assert entry.amount_minor == EDITED_AMOUNT
+    events = _manual_events(session)
+    assert [(event.month, event.months) for event in events] == [
+        (JAN, "2024-01"),
+        (JAN, "2024-01"),
+        (JAN, "2024-01"),
+    ]
+
+
+def test_moving_an_entry_needs_every_closed_month_acknowledged(
+    session: Session,
+) -> None:
+    """Moving an entry between two closed months needs both, logged once."""
+    spec = _entry_spec(session, date(2024, 1, 4))
+    entry = create_manual_entry(session, spec)
+    session.add_all([ClosedMonth(month=JAN), ClosedMonth(month=FEB)])
+    session.commit()
     moved = ManualEntrySpec(**{**spec.__dict__, "operation_date": date(2024, 2, 4)})
-    update_manual_entry(session, entry.id, moved)
-    close_month(session, FEB)
-    with pytest.raises(EntriesError):
-        update_manual_entry(session, entry.id, spec)
+
+    with pytest.raises(ClosedMonthsError) as refused:
+        update_manual_entry(session, entry.id, moved, acknowledged_closed_months=(JAN,))
+    assert refused.value.months == (JAN, FEB)
+    session.refresh(entry)
+    assert entry.operation_date == date(2024, 1, 4)
+
+    update_manual_entry(session, entry.id, moved, acknowledged_closed_months=(JAN, FEB))
+    session.refresh(entry)
+    assert entry.operation_date == date(2024, 2, 4)
+    assert [(e.month, e.months) for e in _manual_events(session)] == [
+        (JAN, "2024-01, 2024-02")
+    ]
+
+
+def test_manual_entry_in_open_month_is_not_logged(session: Session) -> None:
+    """An ordinary manual entry needs no acknowledgement and leaves no event."""
+    spec = _entry_spec(session, date(2024, 1, 4))
+    entry = create_manual_entry(session, spec)
+    update_manual_entry(session, entry.id, spec)
+    delete_manual_entry(session, entry.id)
+    assert list_events(session) == []
+
+
+def _template_spec(session: Session, start: date) -> RecurringTemplateSpec:
+    account = _account(session)
+    category = _category(session, kind=CategoryKind.EXPENSE)
+    return RecurringTemplateSpec(
+        account_id=account.id,
+        description="Lessons",
+        amount_minor=TEMPLATE_AMOUNT,
+        transaction_type=TransactionType.EXPENSE.value,
+        category_id=category.id,
+        cost_center_id=None,
+        day_of_month=5,
+        start_month=start,
+        end_month=None,
+    )
+
+
+def _template_months(session: Session) -> list[date]:
+    return sorted(session.execute(select(RecurringTemplateMonth.month)).scalars().all())
+
+
+def test_automatic_generation_skips_closed_month_and_backfills(
+    session: Session,
+) -> None:
+    """The start-up run leaves a closed month empty and fills it after reopening."""
+    template = create_template(session, _template_spec(session, JAN), as_of=MAR)
+    session.add(ClosedMonth(month=FEB))
+    session.commit()
+
+    assert generate_missing_months(session, as_of=MAR) == GROUP_SIZE
+    assert _template_months(session) == [JAN, MAR]
+    assert list_events(session) == []
+
+    session.delete(session.get(ClosedMonth, FEB))
+    session.commit()
+    assert generate_missing_months(session, templates=[template], as_of=MAR) == 1
+    assert _template_months(session) == [JAN, FEB, MAR]
+
+
+def test_template_creation_over_closed_months_is_one_acknowledged_operation(
+    session: Session,
+) -> None:
+    """Creating a template over closed months needs them all; it logs once."""
+    spec = _template_spec(session, JAN)
+    session.add_all([ClosedMonth(month=JAN), ClosedMonth(month=FEB)])
+    session.commit()
+
+    with pytest.raises(ClosedMonthsError) as refused:
+        create_template(session, spec, acknowledged_closed_months=(JAN,), as_of=MAR)
+    assert refused.value.months == (JAN, FEB)
+    assert session.execute(select(RecurringTemplate)).first() is None
+
+    acknowledged = (JAN, FEB)
+    template = create_template(
+        session, spec, acknowledged_closed_months=acknowledged, as_of=MAR
+    )
+    created = generate_missing_months(
+        session,
+        templates=[template],
+        as_of=MAR,
+        acknowledged_closed_months=acknowledged,
+    )
+    assert created == GROUP_SIZE + 1
+    assert _template_months(session) == [JAN, FEB, MAR]
+    assert [(e.month, e.months) for e in _manual_events(session)] == [
+        (JAN, "2024-01, 2024-02")
+    ]
+
+
+def test_user_generation_without_acknowledgement_writes_nothing(
+    session: Session,
+) -> None:
+    """A user-initiated run reaching an unacknowledged closed month is refused."""
+    template = create_template(session, _template_spec(session, JAN), as_of=JAN)
+    session.add(ClosedMonth(month=FEB))
+    session.commit()
+    with pytest.raises(ClosedMonthsError):
+        generate_missing_months(
+            session, templates=[template], as_of=MAR, acknowledged_closed_months=()
+        )
+    session.rollback()
+    assert _template_months(session) == []
+
+
+def test_template_edit_and_reactivation_need_acknowledgement(
+    session: Session,
+) -> None:
+    """Editing or reactivating a template that would fill a closed month asks first."""
+    spec = _template_spec(session, JAN)
+    template = create_template(session, spec, as_of=JAN)
+    generate_missing_months(session, as_of=JAN)
+    session.add(ClosedMonth(month=FEB))
+    session.commit()
+    edited = RecurringTemplateSpec(**{**spec.__dict__, "amount_minor": -4000})
+
+    with pytest.raises(ClosedMonthsError):
+        update_template(session, template.id, edited, as_of=MAR)
+    session.refresh(template)
+    assert template.amount_minor == TEMPLATE_AMOUNT
+    update_template(
+        session, template.id, edited, acknowledged_closed_months=(FEB,), as_of=MAR
+    )
+
+    set_template_active(session, template.id, active=False)
+    with pytest.raises(ClosedMonthsError):
+        set_template_active(session, template.id, active=True, as_of=MAR)
+    session.refresh(template)
+    assert template.is_active is False
+    set_template_active(
+        session,
+        template.id,
+        active=True,
+        acknowledged_closed_months=(FEB,),
+        as_of=MAR,
+    )
+    assert template.is_active is True
 
 
 def _pair_rows(session: Session, day_a: date, day_b: date):
@@ -400,12 +595,16 @@ def test_pairs_touching_closed_month_cannot_be_confirmed_or_undone(
     assert left.paired_transaction_id == right.id
 
 
-def test_guided_undo_skips_closed_month(session: Session) -> None:
-    """Undoing a guided action does not return rows of a closed month."""
+def _confirm_gym_group(session: Session):
     account = _account(session)
     category = _category(session)
-    _transaction(session, account=account, description="gym", day=5)
-    _transaction(session, account=account, description="gym", day=6)
+    jan_row = _transaction(session, account=account, description="gym", day=5)
+    feb_row = _transaction(
+        session,
+        account=account,
+        description="gym",
+        operation_date=date(2024, 2, 6),
+    )
     outcome = confirm_group(
         session,
         GroupKey("gym", GroupDirection.EXPENSE),
@@ -415,9 +614,46 @@ def test_guided_undo_skips_closed_month(session: Session) -> None:
             cost_center_id=None,
             person_id=None,
         ),
+        create_rule=True,
     )
+    return outcome, jan_row, feb_row
+
+
+def test_guided_undo_touching_closed_month_is_refused_whole(session: Session) -> None:
+    """Undoing an action with a row in a closed month changes nothing at all."""
+    outcome, jan_row, feb_row = _confirm_gym_group(session)
+    assert outcome.rule is not None
     session.add(ClosedMonth(month=JAN))
     session.commit()
+
+    with pytest.raises(GuidedError, match=r"closed months 2024-01.*reopen"):
+        undo_guided_action(session, outcome.action.id)
+    session.expire_all()
+    assert session.get(GuidedAction, outcome.action.id).undone_at is None
+    assert session.get(Rule, outcome.rule.id).is_active is True
+    for row in (jan_row, feb_row):
+        assert session.get(Transaction, row.id).status == (
+            TransactionStatus.VALIDATED.value
+        )
+
+    session.delete(session.get(ClosedMonth, JAN))
+    session.commit()
     undone = undo_guided_action(session, outcome.action.id)
-    assert undone.returned_count == 0
-    assert undone.skipped_count == GROUP_SIZE
+    assert undone.returned_count == GROUP_SIZE
+
+
+def test_guided_row_undo_touching_closed_month_is_refused_whole(
+    session: Session,
+) -> None:
+    """Returning single rows is refused when any of them is in a closed month."""
+    outcome, jan_row, feb_row = _confirm_gym_group(session)
+    session.add(ClosedMonth(month=JAN))
+    session.commit()
+
+    with pytest.raises(GuidedError, match="2024-01"):
+        undo_guided_rows(session, [feb_row.id, jan_row.id])
+    session.expire_all()
+    assert session.get(Transaction, feb_row.id).status == (
+        TransactionStatus.VALIDATED.value
+    )
+    assert undo_guided_rows(session, [feb_row.id]).returned_count == 1

@@ -501,6 +501,14 @@ A month is the calendar month of the transaction's operation date. It can be
 closed only when it has movements and none of them is pending. Closing and
 reopening are both stored in an event log that the Month close page shows.
 
+Undoing a confirmed by-concept group (or single rows of it) is refused as a
+whole while any of its movements is in a closed month. Manual entries and
+recurring templates may still change a closed month, but only with an explicit
+acknowledgement naming every closed month the operation affects; each such
+operation is recorded once in the same event log. The automatic template
+generation at start-up has nobody to confirm, so it skips closed months and
+fills them after reopening.
+
 ## Bulk history import
 
 Importing years of history is a guided mode: transactions are grouped by

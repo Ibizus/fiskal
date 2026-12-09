@@ -97,8 +97,9 @@ The working pages:
   cannot be deactivated until the rule is changed. Templates are never deleted.
   Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
-- **Month close** — close a month once its review is done and reopen it when
-  you must change it; see *Closing a month* below.
+- **Month close** — close a month once its review is done, reopen it when you
+  must change it and read the history of closings, reopenings and confirmed
+  manual changes; see *Closing a month* below.
 - **Reports** — the yearly summary, cost-center and income views, with a cash
   versus real-cost selector, the Transactions filters and CSV export; see
   *Reports* below.
@@ -380,14 +381,27 @@ A closed month is frozen:
 - rules, the by-concept groups and explicit rule reapplication leave its
   movements alone, and validating, correcting or sending back a movement of it
   is refused;
-- manual entries cannot be created, edited, moved into or deleted from it, and
-  recurring templates do not generate entries for it;
+- undoing a confirmed by-concept group, or returning single rows of it, is
+  refused as a whole when any of its movements is in a closed month; nothing
+  changes until you reopen the month;
 - internal-transfer pairing ignores its movements, and a pair that touches it
   cannot be confirmed, rejected or undone.
 
-To change something, select the month and press **Reopen month**. Every close
-and reopen is recorded and shown in the history at the bottom of the page.
-Closing again is possible once the review is done again.
+Manual entries and recurring templates are the exception, because some
+movements only exist there. Creating, editing (including moving the date into
+or out of a closed month) or deleting a manual entry in a closed month shows a
+warning that lists the closed months affected. The change is applied only when
+you tick the confirmation and press **Apply anyway**; **Cancel** drops it.
+Creating, editing or reactivating a recurring template whose months reach a
+closed month works the same way: one warning and one confirmation for the
+whole operation, which then fills those months. When the app opens, the
+automatic template generation never writes into a closed month; it fills that
+month after you reopen it.
+
+To change anything else, select the month and press **Reopen month**. Every
+close, every reopen and every confirmed manual change to a closed month is
+recorded and shown in the history at the bottom of the page. Closing again is
+possible once the review is done again.
 
 ## Classifying a large history by concept
 

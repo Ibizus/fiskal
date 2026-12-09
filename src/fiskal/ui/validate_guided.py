@@ -422,7 +422,11 @@ def _render_undo_rows(session: Session, summary: GuidedActionSummary) -> None:
             disabled=not chosen,
             key=f"guided_undo_rows_button_{action.id}",
         ):
-            _flash_undo(undo_guided_rows(session, chosen))
+            try:
+                _flash_undo(undo_guided_rows(session, chosen))
+            except GuidedError as exc:
+                st.error(str(exc))
+                return
             st.rerun()
 
 

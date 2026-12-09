@@ -1,5 +1,8 @@
 """Month close page: close a reviewed month, reopen it and read the history.
 
+The history lists closings, reopenings and the acknowledged manual changes made
+to closed months from the Transactions and Settings pages.
+
 All rules live in ``fiskal.month_close``; this page only renders the months and
 calls the service, which also enforces the closed state on every other page.
 """
@@ -9,9 +12,11 @@ from __future__ import annotations
 import streamlit as st
 from sqlalchemy.orm import Session
 
+from fiskal.db.models import MonthCloseEvent
 from fiskal.i18n import translate
 from fiskal.month_close import (
     ACTION_CLOSED,
+    ACTION_MANUAL,
     MonthCloseError,
     MonthStatus,
     close_month,
@@ -89,6 +94,14 @@ def _render_actions(session: Session, statuses: list[MonthStatus]) -> None:
         st.rerun()
 
 
+def _event_label(event: MonthCloseEvent) -> str:
+    if event.action == ACTION_CLOSED:
+        return translate("months.event_closed")
+    if event.action == ACTION_MANUAL:
+        return translate("months.event_manual")
+    return translate("months.event_reopened")
+
+
 def _render_history(session: Session) -> None:
     st.subheader(translate("months.history"))
     events = list_events(session)
@@ -99,12 +112,8 @@ def _render_history(session: Session) -> None:
         [
             {
                 translate("months.col_when"): f"{event.occurred_at:%Y-%m-%d %H:%M}",
-                translate("months.col_month"): f"{event.month:%Y-%m}",
-                translate("months.col_event"): translate(
-                    "months.event_closed"
-                    if event.action == ACTION_CLOSED
-                    else "months.event_reopened"
-                ),
+                translate("months.col_month"): event.months or f"{event.month:%Y-%m}",
+                translate("months.col_event"): _event_label(event),
             }
             for event in events
         ],
