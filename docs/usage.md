@@ -84,10 +84,18 @@ The working pages:
   center, day of the month, start month and optional end month), edit it,
   deactivate and reactivate it; see *Manual entries, recurring templates and
   the cash account* below.
-  Nothing is ever deleted: an item used by movements or rules is deactivated,
-  stays visible on the movements that already use it, and cannot be chosen for
-  new ones. An item still assigned by an active rule cannot be deactivated
-  until the rule is changed. Renaming a default item keeps its translation key
+  A rule can be deleted (after ticking the confirmation); deactivate it instead
+  to keep it. Deleting a rule reclassifies pending movements, and validated
+  movements keep their classification. A category or cost center can be
+  deleted only while nothing uses it (no movements, rules or templates, and for
+  a cost center no account default); once used it can only be deactivated, so
+  reassign those movements first if you want to delete it. The same applies to
+  default items; a deleted
+  default item is not re-created on the next start.
+  A deactivated item stays visible on the movements that already use it and
+  cannot be chosen for new ones. An item still assigned by an active rule
+  cannot be deactivated until the rule is changed. Templates are never deleted.
+  Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
 - **Reports** — the yearly summary, cost-center and income views, with a cash
   versus real-cost selector, the Transactions filters and CSV export; see
@@ -459,12 +467,15 @@ variable *Rental expenses* expense category; profiles created earlier gain it
 the next time the application starts, without any other change. The single income
 category is split into work, benefit, rental and other income categories, each
 with its income source, so the neutral seed already distinguishes labor income,
-rental income and other inflows. Categories and cost centers are installed idempotently by key and never
-overwrite user-customised names or delete a stored row: a cost center you already
-have, including an old *Work* one, stays as it is and is never re-created after
-you remove it. Rule seeding is a first-run action: seed rules
-are installed only while the profile has no rules at all, so a deleted or
-edited seed rule never comes back on a later run. Restoring the default rules
+rental income and other inflows. Categories and cost centers are installed by key
+and never overwrite user-customised names or delete a stored row: a cost center
+you already have, including an old *Work* one, stays as it is. Each default key
+is installed once and a profile setting records that, so a default category or
+cost center you delete is never re-created, while a default added in a later
+release still reaches older profiles. Rule seeding is a first-run action: seed rules
+are installed once and a profile setting records that, so a deleted or edited
+seed rule never comes back on a later run, even after every rule is deleted
+(a profile that already has rules counts as seeded). Restoring the default rules
 would be a separate, explicit feature:
 
 ```python

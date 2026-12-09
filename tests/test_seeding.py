@@ -11,7 +11,8 @@ from fiskal.classification import (
     seed_neutral_data,
     update_rule,
 )
-from fiskal.db.models import Category, CostCenter, Rule
+from fiskal.classification.seeding import CATEGORY_SEEDED_PREFIX
+from fiskal.db.models import Category, CostCenter, ProfileSetting, Rule
 from fiskal.domain.enums import (
     CategoryKind,
     ClassificationOrigin,
@@ -153,6 +154,44 @@ def test_seed_does_not_duplicate_edited_seed_rule(session: Session) -> None:
     assert result.rules_created == 0
     assert session.query(Rule).filter_by(pattern="salary").count() == 0
     assert session.query(Rule).count() == len(DEFAULT_RULES)
+
+
+def test_seed_does_not_reinstall_rules_after_all_are_deleted(
+    session: Session,
+) -> None:
+    """Deleting every rule and reseeding leaves the rules table empty."""
+    seed_neutral_data(session)
+    for rule in session.query(Rule).all():
+        delete_rule(session, rule.id)
+    assert session.query(Rule).count() == 0
+
+    result = seed_neutral_data(session)
+
+    assert result.rules_created == 0
+    assert session.query(Rule).count() == 0
+
+
+def test_seed_installs_default_rules_on_fresh_profile(session: Session) -> None:
+    """A fresh profile still receives every default rule."""
+    result = seed_neutral_data(session)
+
+    assert result.rules_created == len(DEFAULT_RULES)
+    assert session.query(Rule).filter_by(origin=RuleOrigin.SEED.value).count() == len(
+        DEFAULT_RULES
+    )
+
+
+def test_existing_profile_with_rules_counts_as_seeded(session: Session) -> None:
+    """A profile that already had rules never gets seed rules, even emptied."""
+    category = _category(session)
+    rule = _rule(session, category=category)
+    seed_neutral_data(session)
+    delete_rule(session, rule.id)
+
+    result = seed_neutral_data(session)
+
+    assert result.rules_created == 0
+    assert session.query(Rule).count() == 0
 
 
 def test_seed_skips_rules_when_any_rule_exists(session: Session) -> None:
@@ -323,6 +362,9 @@ def test_existing_profile_gains_rental_expenses_only(session: Session) -> None:
     """Reseeding an older profile adds the new category and changes nothing else."""
     seed_neutral_data(session)
     session.query(Category).filter_by(name_key="category.rental_expenses").delete()
+    session.query(ProfileSetting).filter_by(
+        key=CATEGORY_SEEDED_PREFIX + "category.rental_expenses"
+    ).delete()
     housing = session.query(Category).filter_by(name_key="category.housing").one()
     housing.custom_name = "Home costs"
     session.commit()

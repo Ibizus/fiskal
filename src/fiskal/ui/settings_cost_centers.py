@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from fiskal.classification import (
     CatalogError,
+    cost_center_usage,
     create_cost_center,
+    delete_cost_center,
     set_cost_center_active,
     update_cost_center,
 )
@@ -21,6 +23,7 @@ from fiskal.ui.labels import (
     status_marker,
 )
 from fiskal.ui.messages import flash
+from fiskal.ui.settings_delete import render_delete
 
 
 def _render_create(session: Session) -> None:
@@ -49,6 +52,20 @@ def _render_create(session: Session) -> None:
         ),
     )
     st.rerun()
+
+
+def _render_delete(session: Session, cost_center: CostCenter, key: str) -> bool:
+    used = cost_center_usage(session, cost_center.id)
+    reason = translate("settings.delete_in_use").format(count=used) if used else None
+    try:
+        return render_delete(
+            key,
+            lambda: delete_cost_center(session, cost_center.id),
+            blocked_reason=reason,
+        )
+    except CatalogError as exc:
+        st.error(exc.message())
+        return False
 
 
 def _render_item(session: Session, cost_center: CostCenter) -> None:
@@ -80,7 +97,10 @@ def _render_item(session: Session, cost_center: CostCenter) -> None:
             ),
             key=f"{key}_toggle",
         )
+        deleted = _render_delete(session, cost_center, key)
     try:
+        if deleted:
+            st.rerun()
         if renamed:
             update_cost_center(session, cost_center.id, name, description)
             flash("success", translate("settings.saved"))
