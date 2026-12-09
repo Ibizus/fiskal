@@ -110,6 +110,37 @@ def test_old_irregular_history_does_not_hide_current_run() -> None:
     assert len(found.occurrences) == THREE
 
 
+def test_rise_beyond_tolerance_is_reported_as_last_increase() -> None:
+    """A jump bigger than the tolerance keeps the series and is the increase."""
+    jumped = 1_200
+    for amounts in ([PRICE] * 3 + [jumped], [PRICE] * 3 + [jumped] * 3):
+        found = detect_recurrence(_monthly(amounts))
+        assert found is not None
+        assert found.interval is Interval.MONTHLY
+        assert found.last_increase == Occurrence(date(2024, 4, 5), jumped)
+        assert found.previous_amount_minor == PRICE
+
+
+def test_duplicate_newest_charge_does_not_hide_recurrence() -> None:
+    """A double charge a few days after the last one keeps the recurrence."""
+    duplicate = Occurrence(date(2024, 3, 8), PRICE)
+    found = detect_recurrence([*_monthly([PRICE] * 3), duplicate])
+    assert found is not None
+    assert found.interval is Interval.MONTHLY
+    assert found.last_increase is None
+
+
+def test_off_cycle_charge_is_skipped() -> None:
+    """A one-off purchase between monthly charges is left out of the run."""
+    one_off = Occurrence(date(2024, 2, 20), 5_000)
+    found = detect_recurrence([*_monthly([PRICE] * 4), one_off])
+    assert found is not None
+    assert found.interval is Interval.MONTHLY
+    assert one_off not in found.occurrences
+    assert len(found.occurrences) == FOUR
+    assert found.last_increase is None
+
+
 def _charge(session: Session, account, day: date, amount: int = PRICE, **kw):
     return _transaction(
         session,
@@ -223,6 +254,25 @@ def test_decision_survives_new_movements(session: Session) -> None:
     [charge] = detect_recurring_charges(session)
     assert charge.occurrence_count == FOUR
     assert charge.decision is Decision.CONFIRMED
+
+
+def test_confirmed_charge_stays_listed_after_big_rise(session: Session) -> None:
+    """A confirmed charge whose price jumps beyond the tolerance stays listed."""
+    jumped = 1_200
+    account = _account(session)
+    _plant(session, account, [PRICE] * 3)
+    record_decision(
+        session,
+        counterparty_key="stream co",
+        currency_code="EUR",
+        decision=Decision.CONFIRMED,
+    )
+    _charge(session, account, date(2024, 4, 5), jumped)
+    [charge] = detect_recurring_charges(session)
+    assert charge.decision is Decision.CONFIRMED
+    assert charge.last_increase_date == date(2024, 4, 5)
+    assert charge.last_increase_amount_minor == jumped
+    assert charge.previous_amount_minor == PRICE
 
 
 def test_page_confirms_a_proposal(isolated_profile: Path) -> None:

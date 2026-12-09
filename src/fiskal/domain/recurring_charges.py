@@ -9,21 +9,28 @@ decisions. The detector only proposes; it never decides.
 Rules, all tunable through the named constants below (a later change can make
 them configurable):
 
-* the occurrences are judged from the most recent one backwards, so an old
-  gap or an old price does not hide a recurrence that is running today;
-* every gap between neighbouring occurrences must fall in one interval band;
-* the smallest charge in the run must be within ``AMOUNT_TOLERANCE_PERCENT``
-  of the largest, so a price rise of up to that size keeps the series together
-  while a bigger jump starts a new series;
-* the run needs ``MIN_OCCURRENCES`` for its interval.
+* the interval is the band holding the most gaps between neighbouring
+  charges (the newest wins a tie), so an off-cycle or duplicate charge does
+  not hide a recurrence;
+* the run is built from the most recent charge backwards, each step taking
+  the charge whose gap is in the interval band and closest to the median
+  in-band gap, so stray charges are skipped and an old gap does not hide a
+  recurrence that is running today;
+* a stable stretch is a set of neighbouring charges whose smallest amount is
+  within ``AMOUNT_TOLERANCE_PERCENT`` of the largest;
+* the newest stable stretch needs ``MIN_OCCURRENCES`` for the interval, or,
+  while a price change beyond the tolerance settles, the stretch just before
+  it does.
 
-The "last increase" is the latest occurrence that cost more than the one
-before it.
+The "last increase" is the latest occurrence in the run that cost more than
+the one before it.
 """
 
 from __future__ import annotations
 
 import re
+import statistics
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -103,37 +110,61 @@ def _amount_is_stable(low: int, high: int) -> bool:
     return (high - low) * 100 <= high * AMOUNT_TOLERANCE_PERCENT
 
 
-def _trailing_run(
-    ordered: list[Occurrence],
-) -> tuple[Interval, list[Occurrence]] | None:
-    """Return the interval and the newest regular, stable run, if any."""
+def _regular_run(ordered: list[Occurrence]) -> tuple[Interval, list[Occurrence]] | None:
+    """Return the interval and the newest regular run, if any."""
     if len(ordered) < _MIN_RUN:
         return None
-    interval = classify_gap((ordered[-1].day - ordered[-2].day).days)
-    if interval is None:
+    gaps = [
+        (after.day - before.day).days
+        for before, after in zip(ordered, ordered[1:], strict=False)
+    ]
+    bands = Counter(
+        interval
+        for gap in reversed(gaps)
+        if (interval := classify_gap(gap)) is not None
+    )
+    if not bands:
         return None
+    interval = bands.most_common(1)[0][0]
+    low, high = INTERVAL_DAY_BANDS[interval]
+    typical = statistics.median_low(g for g in gaps if low <= g <= high)
     run = [ordered[-1]]
-    low = high = ordered[-1].amount_minor
-    for earlier in reversed(ordered[:-1]):
-        if classify_gap((run[0].day - earlier.day).days) is not interval:
+    remaining = ordered[:-1]
+    while True:
+        in_band = [
+            (abs(gap - typical), index)
+            for index, earlier in enumerate(remaining)
+            if low <= (gap := (run[0].day - earlier.day).days) <= high
+        ]
+        if not in_band:
+            return interval, run
+        _, chosen = min(in_band)
+        run.insert(0, remaining[chosen])
+        remaining = remaining[:chosen]
+
+
+def _stable_tail(run: list[Occurrence]) -> int:
+    """Return how many of the newest charges form a stable stretch."""
+    low = high = run[-1].amount_minor
+    count = 1
+    for earlier in reversed(run[:-1]):
+        low, high = min(low, earlier.amount_minor), max(high, earlier.amount_minor)
+        if not _amount_is_stable(low, high):
             break
-        new_low = min(low, earlier.amount_minor)
-        new_high = max(high, earlier.amount_minor)
-        if not _amount_is_stable(new_low, new_high):
-            break
-        low, high = new_low, new_high
-        run.insert(0, earlier)
-    return interval, run
+        count += 1
+    return count
 
 
 def detect_recurrence(occurrences: list[Occurrence]) -> Recurrence | None:
     """Return the recurrence in ``occurrences``, or ``None`` when there is none."""
     ordered = sorted(occurrences, key=lambda item: item.day)
-    found = _trailing_run(ordered)
+    found = _regular_run(ordered)
     if found is None:
         return None
     interval, run = found
-    if len(run) < MIN_OCCURRENCES[interval]:
+    needed = MIN_OCCURRENCES[interval]
+    newest = _stable_tail(run)
+    if newest < needed and (newest == len(run) or _stable_tail(run[:-newest]) < needed):
         return None
     last_increase: Occurrence | None = None
     previous: int | None = None

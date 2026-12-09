@@ -710,9 +710,10 @@ punctuation and reference numbers) and currency, and proposes a group when:
 Only charges are considered: income, refunds, internal transfers and the
 movements generated from recurring templates are left out (a template is
 already a declared recurring charge). Only the newest regular run counts, so an
-old irregular history does not hide a current subscription. A price change of
-more than 10% starts a new series, which is proposed again once it has enough
-charges.
+old irregular history does not hide a current subscription, and a stray charge
+from the same counterparty (a one-off purchase or a double charge) is skipped.
+A price change of more than 10% keeps the series listed and shows up as the last
+increase, as long as the charges before it met the rules above.
 
 Each proposal shows the interval, the number of charges, the last charge and
 the **last increase**: the date of the latest charge that cost more than the one
