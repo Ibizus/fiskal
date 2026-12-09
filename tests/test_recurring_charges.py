@@ -18,7 +18,7 @@ from fiskal.domain.enums import TransactionType
 from fiskal.domain.recurring_charges import (
     Interval,
     Occurrence,
-    detect_recurrence,
+    detect_recurrences,
     normalize_counterparty,
 )
 from fiskal.reports.recurring_charges import (
@@ -30,8 +30,6 @@ from fiskal.reports.recurring_charges import (
 from tests.support.factories import _account, _category, _transaction
 
 PRICE = 1_000
-RAISED = 1_050
-THREE = 3
 FOUR = 4
 PAGE = (
     Path(__file__).resolve().parents[1]
@@ -59,9 +57,8 @@ def test_normalize_counterparty_groups_variants() -> None:
 
 def test_monthly_recurrence_needs_three_occurrences() -> None:
     """Two monthly charges are not enough; three are."""
-    assert detect_recurrence(_monthly([PRICE, PRICE])) is None
-    found = detect_recurrence(_monthly([PRICE] * 3))
-    assert found is not None
+    assert detect_recurrences(_monthly([PRICE, PRICE])) == []
+    [found] = detect_recurrences(_monthly([PRICE] * 3))
     assert found.interval is Interval.MONTHLY
     assert found.last_increase is None
 
@@ -69,86 +66,79 @@ def test_monthly_recurrence_needs_three_occurrences() -> None:
 def test_quarterly_recurrence() -> None:
     """Charges about three months apart are quarterly."""
     days = [date(2024, 1, 10), date(2024, 4, 10), date(2024, 7, 10)]
-    found = detect_recurrence([Occurrence(d, PRICE) for d in days])
-    assert found is not None
+    [found] = detect_recurrences([Occurrence(d, PRICE) for d in days])
     assert found.interval is Interval.QUARTERLY
 
 
 def test_annual_recurrence_needs_only_two_occurrences() -> None:
     """Two charges a year apart are an annual recurrence."""
     pair = [Occurrence(date(2023, 3, 1), PRICE), Occurrence(date(2024, 3, 1), PRICE)]
-    found = detect_recurrence(pair)
-    assert found is not None
+    [found] = detect_recurrences(pair)
     assert found.interval is Interval.ANNUAL
 
 
 def test_irregular_gaps_are_not_recurring() -> None:
     """Charges at uneven intervals are not proposed."""
     days = [date(2024, 1, 5), date(2024, 1, 20), date(2024, 3, 25)]
-    assert detect_recurrence([Occurrence(d, PRICE) for d in days]) is None
+    assert detect_recurrences([Occurrence(d, PRICE) for d in days]) == []
 
 
 def test_amount_tolerance() -> None:
-    """A spread within 10% keeps the series; a larger one breaks it."""
-    assert detect_recurrence(_monthly([1_000, 1_050, 1_100])) is not None
-    assert detect_recurrence(_monthly([1_000, 1_000, 1_200])) is None
+    """A spread within 10% keeps the cluster; a larger one splits it."""
+    [found] = detect_recurrences(_monthly([1_000, 1_050, 1_100]))
+    assert found.last_increase is None
+    assert detect_recurrences(_monthly([1_000, 1_000, 1_200])) == []
 
 
-def test_increase_is_reported() -> None:
-    """The last increase is the latest occurrence that cost more than before."""
-    found = detect_recurrence(_monthly([PRICE, PRICE, RAISED, RAISED]))
-    assert found is not None
-    assert found.last_increase == Occurrence(date(2024, 3, 5), 1_050)
-    assert found.previous_amount_minor == PRICE
-
-
-def test_old_irregular_history_does_not_hide_current_run() -> None:
-    """Only the newest regular run counts."""
-    old = [Occurrence(date(2023, 1, 3), PRICE), Occurrence(date(2023, 6, 17), PRICE)]
-    found = detect_recurrence(old + _monthly([PRICE] * 3))
-    assert found is not None
-    assert len(found.occurrences) == THREE
-
-
-def test_rise_beyond_tolerance_is_reported_as_last_increase() -> None:
-    """A jump bigger than the tolerance keeps the series and is the increase."""
+def test_increase_between_clusters_is_reported() -> None:
+    """A newer cluster at a higher amount reports its first charge as the rise."""
     jumped = 1_200
-    for amounts in ([PRICE] * 3 + [jumped], [PRICE] * 3 + [jumped] * 3):
-        found = detect_recurrence(_monthly(amounts))
-        assert found is not None
-        assert found.interval is Interval.MONTHLY
-        assert found.last_increase == Occurrence(date(2024, 4, 5), jumped)
-        assert found.previous_amount_minor == PRICE
+    older, newer = detect_recurrences(_monthly([PRICE] * 3 + [jumped] * 3))
+    assert older.last_increase is None
+    assert newer.interval is Interval.MONTHLY
+    assert newer.last_increase == Occurrence(date(2024, 4, 5), jumped)
+    assert newer.previous_amount_minor == PRICE
 
 
-def test_duplicate_newest_charge_does_not_hide_recurrence() -> None:
+def test_single_new_amount_is_not_an_increase_yet() -> None:
+    """A new amount seen once is not a recurrence nor an increase."""
+    [found] = detect_recurrences(_monthly([PRICE] * 3 + [1_200]))
+    assert found.last == Occurrence(date(2024, 3, 5), PRICE)
+    assert found.last_increase is None
+
+
+def test_duplicate_charge_does_not_hide_recurrence() -> None:
     """A double charge a few days after the last one keeps the recurrence."""
     duplicate = Occurrence(date(2024, 3, 8), PRICE)
-    found = detect_recurrence([*_monthly([PRICE] * 3), duplicate])
-    assert found is not None
+    [found] = detect_recurrences([*_monthly([PRICE] * 3), duplicate])
     assert found.interval is Interval.MONTHLY
-    assert found.last_increase is None
 
 
-def test_off_cycle_charge_is_skipped() -> None:
-    """A one-off purchase between monthly charges is left out of the run."""
-    one_off = Occurrence(date(2024, 2, 20), 5_000)
-    found = detect_recurrence([*_monthly([PRICE] * 4), one_off])
-    assert found is not None
+def test_stray_purchases_never_hide_or_replace_a_recurrence() -> None:
+    """Purchases at other amounts form their own clusters."""
+    strays = [
+        Occurrence(date(2024, 1, 3), 500),
+        Occurrence(date(2024, 2, 20), 5_000),
+        Occurrence(date(2024, 4, 8), 5_000 * 2),
+    ]
+    [found] = detect_recurrences([*_monthly([PRICE] * 4, date(2024, 2, 5)), *strays])
     assert found.interval is Interval.MONTHLY
-    assert one_off not in found.occurrences
-    assert len(found.occurrences) == FOUR
+    assert found.occurrences == tuple(_monthly([PRICE] * 4, date(2024, 2, 5)))
     assert found.last_increase is None
 
 
-def test_stray_purchase_after_a_charge_is_not_an_increase() -> None:
-    """A one-off purchase just after a charge does not replace the charge."""
-    stray = Occurrence(date(2024, 4, 8), 5_000)
-    found = detect_recurrence([*_monthly([PRICE] * 4), stray])
-    assert found is not None
-    assert found.last == Occurrence(date(2024, 4, 5), PRICE)
-    assert found.last_increase is None
-    assert stray not in found.occurrences
+def test_annual_stray_pair_is_a_separate_recurrence() -> None:
+    """Two purchases a year apart do not hide a running monthly charge."""
+    monthly = [
+        Occurrence(date(2023 + i // 12, 1 + i % 12, 5), PRICE) for i in range(18)
+    ]
+    pair = [Occurrence(date(2023, 6, 20), 3_000), Occurrence(date(2024, 6, 20), 3_100)]
+    found = detect_recurrences(monthly + pair)
+    assert [(r.interval, r.occurrences) for r in found] == [
+        (Interval.MONTHLY, tuple(monthly)),
+        (Interval.ANNUAL, tuple(pair)),
+    ]
+    assert all(r.last_increase is None for r in found)
 
 
 def test_switch_from_monthly_to_annual_billing() -> None:
@@ -160,10 +150,9 @@ def test_switch_from_monthly_to_annual_billing() -> None:
         Occurrence(date(2024, 1, 5), 10_000),
         Occurrence(date(2025, 1, 5), 10_000),
     ]
-    found = detect_recurrence(monthly + annual)
-    assert found is not None
-    assert found.interval is Interval.ANNUAL
-    assert found.last == annual[-1]
+    found = detect_recurrences(monthly + annual)
+    assert [r.interval for r in found] == [Interval.MONTHLY, Interval.ANNUAL]
+    assert found[-1].last == annual[-1]
 
 
 def _charge(session: Session, account, day: date, amount: int = PRICE, **kw):
@@ -184,15 +173,17 @@ def _plant(session: Session, account, amounts: list[int], **kw) -> None:
 
 def test_service_detects_and_reports_last_increase(session: Session) -> None:
     """A planted monthly charge with a price rise is proposed with the rise."""
+    jumped = 1_200
     account = _account(session)
-    _plant(session, account, [PRICE, PRICE, RAISED])
-    [charge] = detect_recurring_charges(session)
-    assert charge.counterparty_key == "stream co"
-    assert charge.interval is Interval.MONTHLY
-    assert charge.decision is None
-    assert charge.last_increase_date == date(2024, 3, 5)
-    assert charge.last_increase_amount_minor == RAISED
-    assert charge.previous_amount_minor == PRICE
+    _plant(session, account, [PRICE] * 3 + [jumped] * 3)
+    newer, older = detect_recurring_charges(session)
+    assert newer.counterparty_key == older.counterparty_key == "stream co"
+    assert newer.interval is Interval.MONTHLY
+    assert newer.decision is None
+    assert newer.last_increase_date == date(2024, 4, 5)
+    assert newer.last_increase_amount_minor == jumped
+    assert newer.previous_amount_minor == PRICE
+    assert older.last_increase_date is None
 
 
 def test_service_leaves_out_transfers_templates_and_income(session: Session) -> None:
@@ -295,9 +286,7 @@ def test_confirmed_charge_stays_listed_after_big_rise(session: Session) -> None:
     _charge(session, account, date(2024, 4, 5), jumped)
     [charge] = detect_recurring_charges(session)
     assert charge.decision is Decision.CONFIRMED
-    assert charge.last_increase_date == date(2024, 4, 5)
-    assert charge.last_increase_amount_minor == jumped
-    assert charge.previous_amount_minor == PRICE
+    assert charge.last_amount_minor == PRICE
 
 
 def test_page_confirms_a_proposal(isolated_profile: Path) -> None:
@@ -307,7 +296,7 @@ def test_page_confirms_a_proposal(isolated_profile: Path) -> None:
         _plant(session, _account(session), [PRICE] * 3)
     app = AppTest.from_file(str(PAGE)).run()
     assert not app.exception
-    app.button(key="recurring_recurring.confirm_EUR_stream co").click().run()
+    app.button(key=f"recurring_recurring.confirm_EUR_stream co_{PRICE}").click().run()
     assert not app.exception
     with factory() as session:
         assert detect_recurring_charges(session)[0].decision is Decision.CONFIRMED

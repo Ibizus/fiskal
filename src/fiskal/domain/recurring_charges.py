@@ -1,7 +1,7 @@
 """Pure recurring-charge detection.
 
-Given the dated amounts charged by one counterparty, decide whether they form a
-recurring charge: a regular interval (monthly, quarterly or annual) with a
+Given the dated amounts charged by one counterparty, find the recurring charges
+among them: each one has a regular interval (monthly, quarterly or annual) with a
 stable amount. The module knows nothing about the database; the report builder
 in ``fiskal.reports.recurring_charges`` feeds it and stores the user's
 decisions. The detector only proposes; it never decides.
@@ -9,26 +9,22 @@ decisions. The detector only proposes; it never decides.
 Rules, all tunable through the named constants below (a later change can make
 them configurable):
 
-* a stable stretch chains charges one interval apart (each step takes the
-  charge whose gap is in the interval band and closest to its middle) whose
-  smallest amount is within ``AMOUNT_TOLERANCE_PERCENT`` of the largest, so a
-  stray charge at another amount or off the cycle is skipped;
-* the recurrence is the newest stable stretch that reaches
-  ``MIN_OCCURRENCES`` for its interval, searched from the most recent charge
-  backwards and trying the intervals from the shortest, so old history at
-  another interval does not hide a recurrence that is running today;
-* a price change beyond the tolerance is followed through the stretches one
-  interval before and after it, so the charge stays listed while the new
-  amount repeats and the change shows as the last increase.
-
-The "last increase" is the latest occurrence in the run that cost more than
-the one before it.
+* the charges are clustered by amount: sorted by amount, a charge joins the
+  current cluster while it is within ``AMOUNT_TOLERANCE_PERCENT`` of the
+  cluster's smallest amount, otherwise it starts a new cluster; a stray
+  purchase at another amount therefore forms its own cluster and never hides
+  or replaces a recurring one;
+* a cluster is a recurrence when the median gap (the lower median) between
+  its charges falls in an interval band and it has ``MIN_OCCURRENCES`` for
+  that interval; one counterparty can hold several recurrences;
+* the "last increase" of a recurrence is its first charge, when an older
+  recurrence at the same interval ended before it started and cost less.
 """
 
 from __future__ import annotations
 
 import re
-from bisect import bisect_left, bisect_right
+import statistics
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -99,103 +95,57 @@ def _amount_is_stable(low: int, high: int) -> bool:
     return (high - low) * 100 <= high * AMOUNT_TOLERANCE_PERCENT
 
 
-def _step(
-    ordered: list[Occurrence],
-    days: list[int],
-    head: int,
-    interval: Interval,
-    bounds: tuple[int, int] | None,
-    *,
-    forward: bool,
-) -> int | None:
-    """Return the charge one interval from ``head`` that keeps ``bounds`` stable."""
-    low, high = INTERVAL_DAY_BANDS[interval]
-    middle = (low + high) / 2
-    if forward:
-        window = range(
-            bisect_left(days, days[head] + low), bisect_right(days, days[head] + high)
-        )
-    else:
-        window = range(
-            bisect_left(days, days[head] - high), bisect_right(days, days[head] - low)
-        )
-    candidates = [
-        index
-        for index in window
-        if bounds is None
-        or _amount_is_stable(
-            min(bounds[0], ordered[index].amount_minor),
-            max(bounds[1], ordered[index].amount_minor),
-        )
+def _amount_clusters(occurrences: list[Occurrence]) -> list[list[Occurrence]]:
+    clusters: list[list[Occurrence]] = []
+    for item in sorted(occurrences, key=lambda o: (o.amount_minor, o.day)):
+        if clusters and _amount_is_stable(
+            clusters[-1][0].amount_minor, item.amount_minor
+        ):
+            clusters[-1].append(item)
+        else:
+            clusters.append([item])
+    return [sorted(cluster, key=lambda o: o.day) for cluster in clusters]
+
+
+def _interval(cluster: list[Occurrence]) -> Interval | None:
+    if len(cluster) < min(MIN_OCCURRENCES.values()):
+        return None
+    gaps = [
+        (after.day - before.day).days
+        for before, after in zip(cluster, cluster[1:], strict=False)
     ]
-    return min(
-        candidates,
-        key=lambda index: abs(abs(days[index] - days[head]) - middle),
-        default=None,
-    )
-
-
-def _stretch(
-    ordered: list[Occurrence],
-    days: list[int],
-    start: int,
-    interval: Interval,
-    *,
-    forward: bool,
-) -> list[int]:
-    """Return the stable stretch from ``start`` one way, oldest first."""
-    stretch = [start]
-    low = high = ordered[start].amount_minor
-    while (
-        step := _step(
-            ordered, days, stretch[-1], interval, (low, high), forward=forward
-        )
-    ) is not None:
-        stretch.append(step)
-        low = min(low, ordered[step].amount_minor)
-        high = max(high, ordered[step].amount_minor)
-    return stretch if forward else stretch[::-1]
-
-
-def _neighbour(
-    ordered: list[Occurrence],
-    days: list[int],
-    edge: int,
-    interval: Interval,
-    *,
-    forward: bool,
-) -> list[int]:
-    """Return the stable stretch one interval beyond ``edge``, at any amount."""
-    start = _step(ordered, days, edge, interval, None, forward=forward)
-    if start is None:
-        return []
-    return _stretch(ordered, days, start, interval, forward=forward)
-
-
-def _find_run(ordered: list[Occurrence]) -> tuple[Interval, list[int]] | None:
-    days = [item.day.toordinal() for item in ordered]
-    for anchor in reversed(range(len(ordered))):
-        for interval in Interval:
-            base = _stretch(ordered, days, anchor, interval, forward=False)
-            if len(base) >= MIN_OCCURRENCES[interval]:
-                older = _neighbour(ordered, days, base[0], interval, forward=False)
-                newer = _neighbour(ordered, days, base[-1], interval, forward=True)
-                return interval, older + base + newer
+    typical = statistics.median_low(gaps)
+    for interval, (low, high) in INTERVAL_DAY_BANDS.items():
+        if low <= typical <= high and len(cluster) >= MIN_OCCURRENCES[interval]:
+            return interval
     return None
 
 
-def detect_recurrence(occurrences: list[Occurrence]) -> Recurrence | None:
-    """Return the recurrence in ``occurrences``, or ``None`` when there is none."""
-    ordered = sorted(occurrences, key=lambda item: item.day)
-    found = _find_run(ordered)
-    if found is None:
-        return None
-    interval, indexes = found
-    run = [ordered[index] for index in indexes]
-    last_increase: Occurrence | None = None
-    previous: int | None = None
-    for before, after in zip(run, run[1:], strict=False):
-        if after.amount_minor > before.amount_minor:
-            last_increase = after
-            previous = before.amount_minor
-    return Recurrence(interval, tuple(run), last_increase, previous)
+def detect_recurrences(occurrences: list[Occurrence]) -> list[Recurrence]:
+    """Return every recurrence in ``occurrences``, oldest first charge first."""
+    found = [
+        (interval, cluster)
+        for cluster in _amount_clusters(occurrences)
+        if (interval := _interval(cluster)) is not None
+    ]
+    found.sort(key=lambda item: item[1][0].day)
+    recurrences: list[Recurrence] = []
+    for interval, cluster in found:
+        older = [
+            other
+            for other_interval, other in found
+            if other_interval is interval and other[-1].day < cluster[0].day
+        ]
+        previous = max(older, key=lambda other: other[-1].day, default=None)
+        rose = (
+            previous is not None and cluster[0].amount_minor > previous[-1].amount_minor
+        )
+        recurrences.append(
+            Recurrence(
+                interval,
+                tuple(cluster),
+                cluster[0] if rose else None,
+                previous[-1].amount_minor if rose and previous else None,
+            )
+        )
+    return recurrences

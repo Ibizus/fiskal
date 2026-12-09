@@ -11,7 +11,8 @@ The detector only proposes. The user's confirm or dismiss decision is stored in
 ``recurring_charge_decisions`` keyed by counterparty and currency, so it
 survives re-imports. Decisions are user data: they never change a movement and
 are allowed on closed months. A confirmed charge is listed while the detector
-still finds it in the data.
+still finds it in the data. One counterparty can hold several recurring charges
+(one per amount cluster); they share the counterparty's decision.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from fiskal.domain.enums import TransactionType
 from fiskal.domain.recurring_charges import (
     Interval,
     Occurrence,
-    detect_recurrence,
+    detect_recurrences,
     normalize_counterparty,
 )
 
@@ -45,7 +46,8 @@ class RecurringCharge:
     """One detected recurring charge, with the user's decision if any.
 
     Amounts are positive integer minor units. ``last_increase_*`` are ``None``
-    when the amount never rose within the detected series.
+    unless an older recurring charge of the same counterparty, at the same
+    interval and a lower amount, ended before this one started.
     """
 
     counterparty_key: str
@@ -92,7 +94,7 @@ def detect_recurring_charges(session: Session) -> list[RecurringCharge]:
     """Return every detected recurring charge, newest last charge first.
 
     Charges are ordered by the date of their latest occurrence (most recent
-    first), then by name, so the order is stable.
+    first), then by name and amount, so the order is stable.
     """
     groups: dict[tuple[str, str], list[Transaction]] = {}
     for txn in _charges(session):
@@ -102,32 +104,36 @@ def detect_recurring_charges(session: Session) -> list[RecurringCharge]:
     decisions = _decisions(session)
     found: list[RecurringCharge] = []
     for key, txns in groups.items():
-        recurrence = detect_recurrence(
-            [Occurrence(t.operation_date, -t.amount_minor) for t in txns]
-        )
-        if recurrence is None:
-            continue
         latest = txns[-1]
-        increase = recurrence.last_increase
-        found.append(
-            RecurringCharge(
-                counterparty_key=key[0],
-                name=(latest.counterparty or latest.normalized_description).strip(),
-                currency_code=key[1],
-                interval=recurrence.interval,
-                occurrence_count=len(recurrence.occurrences),
-                first_date=recurrence.occurrences[0].day,
-                last_date=recurrence.last.day,
-                last_amount_minor=recurrence.last.amount_minor,
-                last_increase_date=increase.day if increase else None,
-                last_increase_amount_minor=(
-                    increase.amount_minor if increase else None
-                ),
-                previous_amount_minor=recurrence.previous_amount_minor,
-                decision=decisions.get(key),
+        name = (latest.counterparty or latest.normalized_description).strip()
+        occurrences = [Occurrence(t.operation_date, -t.amount_minor) for t in txns]
+        for recurrence in detect_recurrences(occurrences):
+            increase = recurrence.last_increase
+            found.append(
+                RecurringCharge(
+                    counterparty_key=key[0],
+                    name=name,
+                    currency_code=key[1],
+                    interval=recurrence.interval,
+                    occurrence_count=len(recurrence.occurrences),
+                    first_date=recurrence.occurrences[0].day,
+                    last_date=recurrence.last.day,
+                    last_amount_minor=recurrence.last.amount_minor,
+                    last_increase_date=increase.day if increase else None,
+                    last_increase_amount_minor=(
+                        increase.amount_minor if increase else None
+                    ),
+                    previous_amount_minor=recurrence.previous_amount_minor,
+                    decision=decisions.get(key),
+                )
             )
+    found.sort(
+        key=lambda item: (
+            -item.last_date.toordinal(),
+            item.name,
+            item.last_amount_minor,
         )
-    found.sort(key=lambda item: (-item.last_date.toordinal(), item.name))
+    )
     return found
 
 

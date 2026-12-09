@@ -1,8 +1,9 @@
 """Recurring charges page: proposals to confirm or dismiss, and confirmed charges.
 
 The detector only proposes. Each decision is stored by counterparty and
-currency, so it survives re-imports and is allowed on closed months. All logic
-lives in ``fiskal.reports.recurring_charges``; this page only renders it.
+currency (shared by every recurring charge of that counterparty), so it
+survives re-imports and is allowed on closed months. All logic lives in
+``fiskal.reports.recurring_charges``; this page only renders it.
 """
 
 from __future__ import annotations
@@ -50,7 +51,10 @@ def _row(charge: RecurringCharge) -> dict[str, str]:
 
 
 def _key(charge: RecurringCharge, action: str) -> str:
-    return f"recurring_{action}_{charge.currency_code}_{charge.counterparty_key}"
+    return (
+        f"recurring_{action}_{charge.currency_code}_{charge.counterparty_key}"
+        f"_{charge.last_amount_minor}"
+    )
 
 
 def _render_group(
