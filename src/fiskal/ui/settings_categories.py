@@ -34,6 +34,8 @@ _KINDS = [member.value for member in CategoryKind]
 _NATURES = [member.value for member in CategoryNature]
 _SOURCES = [member.value for member in IncomeSource]
 _ANCHORS = [member.value for member in ProrationAnchor]
+_CREATE_PREFIX = "settings_category_create"
+_CREATE_VERSION = "settings_category_create_version"
 
 
 def _spec_from_inputs(prefix: str, category: Category | None) -> CategorySpec | None:
@@ -64,16 +66,18 @@ def _spec_from_inputs(prefix: str, category: Category | None) -> CategorySpec | 
         format_func=lambda value: translate(f"settings.nature.{value}"),
         key=f"{prefix}_nature",
     )
-    source = st.selectbox(
-        translate("settings.income_source"),
-        _SOURCES,
-        index=_SOURCES.index(category.income_source)
-        if category and category.income_source
-        else 0,
-        format_func=lambda value: translate(f"settings.source.{value}"),
-        help=translate("settings.income_source_help"),
-        key=f"{prefix}_source",
-    )
+    source: str | None = None
+    if kind == CategoryKind.INCOME.value:
+        source = st.selectbox(
+            translate("settings.income_source"),
+            _SOURCES,
+            index=_SOURCES.index(category.income_source)
+            if category and category.income_source
+            else 0,
+            format_func=lambda value: translate(f"settings.source.{value}"),
+            help=translate("settings.income_source_help"),
+            key=f"{prefix}_source",
+        )
     months_text = st.text_input(
         translate("settings.proration_months"),
         value=format_optional_int(category.default_proration_months)
@@ -102,7 +106,7 @@ def _spec_from_inputs(prefix: str, category: Category | None) -> CategorySpec | 
         name=name,
         kind=kind,
         nature=nature,
-        income_source=source if kind == CategoryKind.INCOME.value else None,
+        income_source=source,
         default_proration_months=months,
         proration_anchor=anchor,
         description=description,
@@ -121,12 +125,15 @@ def _render_create(session: Session) -> None:
 
 
 def _create_form(session: Session) -> None:
-    with st.form("settings_category_create", clear_on_submit=True):
-        spec = _spec_from_inputs("settings_category_create", None)
-        submitted = st.form_submit_button(
-            translate("settings.category_create"),
-            key="settings_category_create_submit",
-        )
+    # Plain widgets, not ``st.form``: the income source field must react to the
+    # selected kind. A successful creation bumps the version in the widget keys,
+    # so the browser renders new, empty widgets instead of the stale values.
+    version = st.session_state.get(_CREATE_VERSION, 0)
+    spec = _spec_from_inputs(f"{_CREATE_PREFIX}_{version}", None)
+    submitted = st.button(
+        translate("settings.category_create"),
+        key="settings_category_create_submit",
+    )
     if not submitted or spec is None:
         return
     try:
@@ -134,6 +141,7 @@ def _create_form(session: Session) -> None:
     except CatalogError as exc:
         st.error(exc.message())
         return
+    st.session_state[_CREATE_VERSION] = version + 1
     settings_create.close(_CREATE_KEY)
     flash(
         "success",
@@ -163,9 +171,8 @@ def _render_item(session: Session, category: Category) -> None:
         shown = description_text(category)
         if shown:
             st.caption(shown)
-        with st.form(f"{key}_edit"):
-            spec = _spec_from_inputs(key, category)
-            saved = st.form_submit_button(translate("settings.save"))
+        spec = _spec_from_inputs(key, category)
+        saved = st.button(translate("settings.save"), key=f"{key}_save")
         toggled = st.button(
             translate(
                 "settings.deactivate" if category.is_active else "settings.reactivate"
