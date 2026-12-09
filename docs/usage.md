@@ -87,8 +87,8 @@ The working pages:
   A rule can be deleted (after ticking the confirmation); deactivate it instead
   to keep it. Deleting a rule reclassifies pending movements, and validated
   movements keep their classification. A category or cost center can
-  be deleted only while nothing uses it (no movements, rules, templates or
-  accounts); once used it can only be deactivated, so reassign those movements
+  be deleted only while nothing uses it (no movements, rules or templates, and
+  for a cost center no account default); once used it can only be deactivated, so reassign those movements
   first if you want to delete it. The same applies to default items; a deleted
   default item is not re-created on the next start.
   A deactivated item stays visible on the movements that already use it and
