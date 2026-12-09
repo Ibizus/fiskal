@@ -15,7 +15,7 @@ uv run streamlit run src/fiskal/ui/launcher.py
 Then open the URL printed by Streamlit in your browser.
 
 The launcher opens **Home** and the sidebar lists it first, followed by the
-five working pages.
+six working pages.
 
 - **Home** — the number of pending movements, the date of the last import and
   links to the other pages. The full overview comes later with the reports.
