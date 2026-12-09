@@ -633,7 +633,7 @@ def test_settings_creates_and_deactivates_cost_center(isolated_profile: Path) ->
     """A cost center can be created, renamed, deactivated and reactivated."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     app.button(key="settings_cost_center_create_toggle").click().run()
-    app.text_input[0].input("Flat A")
+    app.text_input[1].input("Flat A")
     app.button(key="settings_cost_center_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -692,7 +692,7 @@ def test_settings_rejects_duplicate_cost_center(isolated_profile: Path) -> None:
     """A duplicate name shows an error instead of crashing."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     app.button(key="settings_cost_center_create_toggle").click().run()
-    app.text_input[0].input("Household")
+    app.text_input[1].input("Household")
     app.button(key="settings_cost_center_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -707,7 +707,7 @@ def test_settings_shows_catalog_errors_in_spanish(isolated_profile: Path) -> Non
         set_language(session, "es")
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     app.button(key="settings_cost_center_create_toggle").click().run()
-    app.text_input[0].input("Household")
+    app.text_input[1].input("Household")
     app.button(key="settings_cost_center_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -875,7 +875,7 @@ def test_settings_edits_cost_center_description(isolated_profile: Path) -> None:
     """A description typed in Settings is saved and shown under the item."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     app.button(key="settings_cost_center_create_toggle").click().run()
-    app.text_input[0].input("Home")
+    app.text_input[1].input("Home")
     app.text_area(key="settings_cost_center_create_description").input("Rent")
     app.button(key="settings_cost_center_create_submit").click().run()
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -1395,7 +1395,7 @@ def test_settings_create_forms_are_collapsed_until_plus(
         if name_key:
             app.text_input(key=name_key).input("Collapse me")
         else:
-            app.text_input[0].input("Collapse me")
+            app.text_input[1].input("Collapse me")
         app.button(key=f"{key}_submit").click().run()
         assert not app.exception, f"App raised an exception: {app.exception}"
         assert key + "_submit" not in [b.key for b in app.button]

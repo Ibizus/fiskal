@@ -287,6 +287,8 @@
   "settings.rules_intro": "Las reglas clasifican automáticamente los movimientos nuevos. Guardar un cambio reclasifica solo los movimientos pendientes; los movimientos validados no cambian nunca.",
   "settings.save": "Guardar",
   "settings.saved": "Cambios guardados.",
+  "settings.search": "Buscar",
+  "settings.search_no_results": "Ningún elemento coincide con la búsqueda.",
   "settings.source.benefit": "Prestación",
   "settings.source.other": "Otros",
   "settings.source.rental": "Alquiler",

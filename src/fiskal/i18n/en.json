@@ -287,6 +287,8 @@
   "settings.rules_intro": "Rules classify new movements automatically. Saving a change reclassifies only pending movements; validated movements never change.",
   "settings.save": "Save",
   "settings.saved": "Changes saved.",
+  "settings.search": "Search",
+  "settings.search_no_results": "No items match your search.",
   "settings.source.benefit": "Benefit",
   "settings.source.other": "Other",
   "settings.source.rental": "Rental",
