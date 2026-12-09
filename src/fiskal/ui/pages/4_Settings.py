@@ -1,4 +1,4 @@
-"""Settings page: cost centers, categories and classification rules."""
+"""Settings page: cost centers, categories, rules, templates and backup."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from fiskal.i18n import translate
 from fiskal.ui.language import apply_profile_language
 from fiskal.ui.messages import show_flashes
 from fiskal.ui.session import open_session
+from fiskal.ui.settings_backup import render_backup
 from fiskal.ui.settings_categories import render_categories
 from fiskal.ui.settings_cost_centers import render_cost_centers
 from fiskal.ui.settings_rules import render_rules
@@ -18,6 +19,7 @@ SECTIONS = {
     "categories": ("settings.tab_categories", render_categories),
     "rules": ("settings.tab_rules", render_rules),
     "templates": ("settings.tab_templates", render_templates),
+    "backup": ("settings.tab_backup", render_backup),
 }
 
 

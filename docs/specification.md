@@ -52,7 +52,7 @@ Python, SQLite and Streamlit, all local, no external services in v1.
 | Piece | Choice | Reason |
 | --- | --- | --- |
 | Language | Python 3.12+, `uv` for dependencies | Data ecosystem |
-| Database | SQLite, one file per profile | No server; backup is a file copy |
+| Database | SQLite, one file per profile | No server; backup is a downloaded copy of the file |
 | Data access | SQLAlchemy 2 + Alembic migrations | Evolvable schema without losing data |
 | UI | Streamlit | Validation queue, editable tables and charts with little code |
 | Tests | pytest with synthetic fixtures | Every importer and rule has a test |
@@ -562,8 +562,9 @@ Data never leaves the user's machine in v1.
   stored.
 - The database, statements and real fixtures stay out of the repository. Tests
   use synthetic data only.
-- Backup: manual action that copies the database file to a folder the user
-  picks. Application-level encryption is deferred.
+- Backup: manual action in Settings that downloads a consistent copy of the
+  database file through the browser, which asks where to save it.
+  Application-level encryption is deferred.
 - The profile (real cost centers, seed rules, account identifiers) is a local
   directory outside the repository.
 
