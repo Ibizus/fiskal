@@ -175,7 +175,7 @@ def _render_import(session: Session) -> None:
         except ClosedMonthImportError as exc:
             st.error(
                 translate("import.error.month_closed").format(
-                    months=format_months([exc.month])
+                    months=format_months(exc.months)
                 )
             )
             return
