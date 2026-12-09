@@ -13,7 +13,8 @@ from fiskal.importers import (
     import_statement,
     revert_import,
 )
-from fiskal.importers.base import ImportSummary
+from fiskal.importers.base import ClosedMonthImportError, ImportSummary
+from fiskal.month_close import format_months
 from fiskal.services import (
     AccountCreationError,
     create_account,
@@ -171,6 +172,13 @@ def _render_import(session: Session) -> None:
                 uploaded.name,
                 uploaded.getvalue(),
             )
+        except ClosedMonthImportError as exc:
+            st.error(
+                translate("import.error.month_closed").format(
+                    months=format_months([exc.month])
+                )
+            )
+            return
         except ImporterError as exc:
             st.error(str(exc))
             return

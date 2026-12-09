@@ -63,7 +63,9 @@ from fiskal.entries import (
     update_manual_entry,
     update_template,
 )
+from fiskal.i18n import translate
 from fiskal.importers.base import (
+    ClosedMonthImportError,
     ImportedTransaction,
     Importer,
     ImporterError,
@@ -76,6 +78,7 @@ from fiskal.month_close import (
     MonthCloseError,
     close_month,
     closed_months,
+    format_months,
     list_events,
     list_month_statuses,
     reopen_month,
@@ -319,8 +322,10 @@ def test_import_into_closed_month_is_rejected_until_reopened(session: Session) -
     _validated(session, account, day=10)
     close_month(session, JAN)
     importer = _FakeImporter([date(2024, 1, 20)])
-    with pytest.raises(ImporterError, match="closed month 2024-01"):
+    with pytest.raises(ImporterError, match="closed month 2024-01") as raised:
         import_statement(session, importer, account, "a.xls", b"x")
+    assert isinstance(raised.value, ClosedMonthImportError)
+    assert raised.value.month == JAN
     assert session.execute(select(Transaction)).scalars().all().__len__() == 1
 
     reopen_month(session, JAN)
@@ -708,4 +713,14 @@ def test_guided_undo_refused_when_rule_cascade_reaches_closed_month(
     assert undone.skipped_count == 0
     assert session.get(Transaction, feb_row.id).status == (
         TransactionStatus.PENDING.value
+    )
+
+
+def test_closed_month_import_refusal_is_translated() -> None:
+    """The refusal has a catalog text in every language naming the month."""
+    for locale in ("en", "es"):
+        text = translate("import.error.month_closed", locale)
+        assert "2024-01" in text.format(months=format_months([JAN]))
+    assert translate("import.error.month_closed", "es") != translate(
+        "import.error.month_closed", "en"
     )

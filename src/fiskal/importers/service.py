@@ -27,6 +27,7 @@ from fiskal.domain.enums import (
     TransactionType,
 )
 from fiskal.importers.base import (
+    ClosedMonthImportError,
     ImportedTransaction,
     Importer,
     ImporterError,
@@ -159,10 +160,7 @@ def import_statement(
         session, [new_txn.operation_date for new_txn in new_transactions]
     )
     if closed_month is not None:
-        raise ImporterError(
-            f"the statement adds movements to the closed month {closed_month:%Y-%m}; "
-            "reopen it to import them"
-        )
+        raise ClosedMonthImportError(closed_month)
 
     imported = [existing_txn for existing_txn in existing if not existing_txn.is_manual]
     continuity_ok = _check_continuity(imported, transactions, warnings)
