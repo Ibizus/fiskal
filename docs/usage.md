@@ -65,6 +65,9 @@ The working pages:
   *Manual entries, recurring templates and the cash account* below.
 - **Settings** — configure the application from the interface, in sections
   picked at the top of the page; the selected section stays open after a save.
+  The create forms for cost centers, categories and templates stay collapsed
+  behind a **+** button; press it to open the form, and it collapses again after
+  a successful create.
   *Cost centers*: create one (for example one per rental property), rename it,
   deactivate and reactivate it. *Categories*: create and edit a category with
   its kind (income or expense), fixed or variable, the income source for

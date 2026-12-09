@@ -632,6 +632,7 @@ def test_settings_page_renders_seed_items_with_help(isolated_profile: Path) -> N
 def test_settings_creates_and_deactivates_cost_center(isolated_profile: Path) -> None:
     """A cost center can be created, renamed, deactivated and reactivated."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    app.button(key="settings_cost_center_create_toggle").click().run()
     app.text_input[0].input("Flat A")
     app.button(key="settings_cost_center_create_submit").click().run()
 
@@ -690,6 +691,7 @@ def test_settings_shows_help_for_cost_centers_and_categories(
 def test_settings_rejects_duplicate_cost_center(isolated_profile: Path) -> None:
     """A duplicate name shows an error instead of crashing."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    app.button(key="settings_cost_center_create_toggle").click().run()
     app.text_input[0].input("Household")
     app.button(key="settings_cost_center_create_submit").click().run()
 
@@ -704,6 +706,7 @@ def test_settings_shows_catalog_errors_in_spanish(isolated_profile: Path) -> Non
         seed_neutral_data(session)
         set_language(session, "es")
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    app.button(key="settings_cost_center_create_toggle").click().run()
     app.text_input[0].input("Household")
     app.button(key="settings_cost_center_create_submit").click().run()
 
@@ -782,19 +785,21 @@ def test_settings_success_stays_in_categories_section(
     """A saved category shows its message without leaving Categories."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     _open_section(app, "categories")
+    app.button(key="settings_category_create_toggle").click().run()
     app.text_input(key="settings_category_create_name").input("Flat A taxes")
     app.button(key="settings_category_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert app.radio(key="settings_section").value == "categories"
     assert 'Category "Flat A taxes" created.' in [s.value for s in app.success]
-    assert app.text_input(key="settings_category_create_name") is not None
+    assert "settings_category_create_submit" not in [b.key for b in app.button]
 
 
 def test_settings_creates_category(isolated_profile: Path) -> None:
     """An income category with a source can be created from the page."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     _open_section(app, "categories")
+    app.button(key="settings_category_create_toggle").click().run()
     app.text_input(key="settings_category_create_name").input("Flat A rent")
     app.selectbox(key="settings_category_create_kind").select("income")
     app.selectbox(key="settings_category_create_source").select("rental")
@@ -869,6 +874,7 @@ def test_default_language_when_unset(isolated_profile: Path) -> None:
 def test_settings_edits_cost_center_description(isolated_profile: Path) -> None:
     """A description typed in Settings is saved and shown under the item."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    app.button(key="settings_cost_center_create_toggle").click().run()
     app.text_input[0].input("Home")
     app.text_area(key="settings_cost_center_create_description").input("Rent")
     app.button(key="settings_cost_center_create_submit").click().run()
@@ -1189,6 +1195,7 @@ def test_settings_creates_template(isolated_profile: Path) -> None:
 
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     _open_section(app, "templates")
+    app.button(key="settings_template_create_toggle").click().run()
     app.text_input(key="settings_template_create_description").input("Sports classes")
     app.text_input(key="settings_template_create_amount").input("-30.00")
     app.text_input(key="settings_template_create_day").input("5")
@@ -1365,3 +1372,46 @@ def test_transactions_locks_classification_right_after_validating(
     keys = {box.key for box in app.selectbox}
     assert f"edit_imported_{txn_id}_category" not in keys
     assert f"edit_imported_{txn_id}_type" not in keys
+
+
+def test_settings_create_forms_are_collapsed_until_plus(
+    isolated_profile: Path,
+) -> None:
+    """Each create form opens with its + button and collapses after a create."""
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    for section, key, name_key in (
+        ("cost_centers", "settings_cost_center_create", None),
+        ("categories", "settings_category_create", "settings_category_create_name"),
+    ):
+        _open_section(app, section)
+        assert key + "_submit" not in [b.key for b in app.button]
+        assert app.button(key=f"{key}_toggle").label.startswith("+")
+        app.button(key=f"{key}_toggle").click().run()
+        assert key + "_submit" in [b.key for b in app.button]
+        assert app.button(key=f"{key}_toggle").label.startswith("−")
+        app.button(key=f"{key}_toggle").click().run()
+        assert key + "_submit" not in [b.key for b in app.button]
+        app.button(key=f"{key}_toggle").click().run()
+        if name_key:
+            app.text_input(key=name_key).input("Collapse me")
+        else:
+            app.text_input[0].input("Collapse me")
+        app.button(key=f"{key}_submit").click().run()
+        assert not app.exception, f"App raised an exception: {app.exception}"
+        assert key + "_submit" not in [b.key for b in app.button]
+
+
+def test_settings_template_form_is_collapsed_by_default(
+    isolated_profile: Path,
+) -> None:
+    """The template create form is hidden until + is pressed."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        session.add(Account(name="Cash", currency_code="EUR", is_cash=True))
+        session.commit()
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    _open_section(app, "templates")
+    keys = [b.key for b in app.button]
+    assert "settings_template_create_toggle" in keys
+    assert "settings_template_create_submit" not in keys

@@ -23,6 +23,7 @@ from fiskal.domain.enums import (
 )
 from fiskal.i18n import translate
 from fiskal.services import list_categories
+from fiskal.ui import settings_create
 from fiskal.ui.forms import FormValueError, format_optional_int, parse_optional_int
 from fiskal.ui.labels import category_label, description_text, help_text, status_marker
 from fiskal.ui.messages import flash
@@ -107,7 +108,18 @@ def _spec_from_inputs(prefix: str, category: Category | None) -> CategorySpec | 
     )
 
 
+_CREATE_KEY = "settings_category_create"
+
+
 def _render_create(session: Session) -> None:
+    settings_create.render(
+        _CREATE_KEY,
+        translate("settings.category_create"),
+        lambda: _create_form(session),
+    )
+
+
+def _create_form(session: Session) -> None:
     with st.form("settings_category_create", clear_on_submit=True):
         spec = _spec_from_inputs("settings_category_create", None)
         submitted = st.form_submit_button(
@@ -121,6 +133,7 @@ def _render_create(session: Session) -> None:
     except CatalogError as exc:
         st.error(exc.message())
         return
+    settings_create.close(_CREATE_KEY)
     flash(
         "success",
         translate("settings.category_created").format(name=category_label(created)),
