@@ -657,3 +657,55 @@ def test_guided_row_undo_touching_closed_month_is_refused_whole(
         TransactionStatus.VALIDATED.value
     )
     assert undo_guided_rows(session, [feb_row.id]).returned_count == 1
+
+
+def test_guided_undo_refused_when_rule_cascade_reaches_closed_month(
+    session: Session,
+) -> None:
+    """A movement the action's rule validated in a closed month blocks the undo."""
+    account = _account(session)
+    category = _category(session)
+    jan_row = _transaction(session, account=account, description="gym", day=5)
+    outcome = confirm_group(
+        session,
+        GroupKey("gym", GroupDirection.EXPENSE),
+        GroupClassification(
+            transaction_type=TransactionType.EXPENSE,
+            category_id=category.id,
+            cost_center_id=None,
+            person_id=None,
+        ),
+        create_rule=True,
+    )
+    assert outcome.rule is not None
+    feb_row = _transaction(
+        session,
+        account=account,
+        description="gym",
+        operation_date=date(2024, 2, 6),
+    )
+    classify_pending(session)
+    session.refresh(feb_row)
+    assert feb_row.validated_by_rule is True
+    assert feb_row.rule_id == outcome.rule.id
+    assert feb_row.guided_action_id is None
+    close_month(session, FEB)
+
+    with pytest.raises(GuidedError, match=r"closed months 2024-02.*reopen"):
+        undo_guided_action(session, outcome.action.id)
+    session.expire_all()
+    assert session.get(GuidedAction, outcome.action.id).undone_at is None
+    assert session.get(Rule, outcome.rule.id).is_active is True
+    for row in (jan_row, feb_row):
+        current = session.get(Transaction, row.id)
+        assert current.status == TransactionStatus.VALIDATED.value
+    assert session.get(Transaction, jan_row.id).guided_action_id == (outcome.action.id)
+    assert session.get(Transaction, feb_row.id).validated_by_rule is True
+
+    reopen_month(session, FEB)
+    undone = undo_guided_action(session, outcome.action.id)
+    assert undone.returned_count == 1
+    assert undone.skipped_count == 0
+    assert session.get(Transaction, feb_row.id).status == (
+        TransactionStatus.PENDING.value
+    )
