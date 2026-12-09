@@ -39,7 +39,7 @@ from fiskal.ui.labels import (
 )
 from fiskal.ui.messages import flash
 from fiskal.ui.settings_delete import render_delete
-from fiskal.ui.settings_search import filter_items
+from fiskal.ui.settings_search import filter_items, render_search
 
 _MODES = [member.value for member in RuleMatchMode]
 _TYPES = [
@@ -208,6 +208,7 @@ def _render_item(
 
 def render_rules(session: Session) -> None:
     """Render the rule management section."""
+    query = render_search("rules")
     st.caption(translate("settings.rules_intro"))
     rules = list_rules(session)
     if not rules:
@@ -220,7 +221,7 @@ def render_rules(session: Session) -> None:
     active_cost_centers = [item for item in all_cost_centers if item.is_active]
     cost_centers_by_id = {item.id: item for item in all_cost_centers}
     shown = filter_items(
-        "rules",
+        query,
         rules,
         lambda rule: (rule.pattern, category_label(by_id.get(rule.category_id))),
     )

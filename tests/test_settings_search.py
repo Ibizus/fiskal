@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from streamlit.testing.v1 import AppTest
 
@@ -26,13 +27,27 @@ def _labels(app: AppTest) -> list[str]:
     return [expander.label for expander in app.expander]
 
 
+def _elements(node: Any) -> list[Any]:
+    children = getattr(node, "children", None)
+    if not children:
+        return [node]
+    return [leaf for child in children.values() for leaf in _elements(child)]
+
+
 def test_each_section_filters_by_name_and_description(isolated_profile: Path) -> None:
-    """Every section has a search box and the categories one filters."""
+    """Every section opens with its search box, and the categories one filters."""
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
-    for section in ("cost_centers", "categories", "rules"):
+    for section in ("cost_centers", "categories", "rules", "templates"):
         app.radio(key="settings_section").set_value(section).run()
         assert not app.exception
-        assert app.text_input(key=f"settings_search_{section}") is not None
+        elements = _elements(app.main)
+        selector = next(
+            i for i, el in enumerate(elements) if el.key == "settings_section"
+        )
+        search = elements[selector + 1]
+        assert search.type == "text_input"
+        assert search.key == f"settings_search_{section}"
+        assert search.placeholder == "Search"
 
     app.radio(key="settings_section").set_value("categories").run()
     total = len(_labels(app))

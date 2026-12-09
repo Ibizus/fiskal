@@ -42,7 +42,7 @@ from fiskal.ui.labels import (
     status_marker,
     transaction_type_label,
 )
-from fiskal.ui.settings_search import filter_items
+from fiskal.ui.settings_search import filter_items, render_search
 
 _TYPES = [entry_type.value for entry_type in ENTRY_TYPES]
 _ACK_KEY = "settings_template"
@@ -341,6 +341,7 @@ def _render_item(
 
 def render_templates(session: Session) -> None:
     """Render the recurring template management section."""
+    query = render_search("templates")
     st.caption(translate("settings.templates_intro"))
     st.warning(translate("settings.template_warning"))
     closed_months_ack.render(session, _ACK_KEY)
@@ -361,7 +362,7 @@ def render_templates(session: Session) -> None:
         st.caption(translate("settings.templates_empty"))
         return
     shown = filter_items(
-        "templates",
+        query,
         templates,
         lambda item: (
             item.description,

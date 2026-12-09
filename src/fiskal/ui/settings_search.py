@@ -32,15 +32,14 @@ def render_search(section: str) -> str:
 
 
 def filter_items[T](
-    section: str,
+    query: str,
     items: Sequence[T],
     texts: Callable[[T], Sequence[str | None]],
 ) -> list[T]:
-    """Draw the search box and return the items whose texts match it.
+    """Return the items whose texts match ``query``.
 
     Shows a message when the query hides every item.
     """
-    query = render_search(section)
     shown = [item for item in items if matches_query(query, *texts(item))]
     if items and not shown:
         st.caption(translate("settings.search_no_results"))

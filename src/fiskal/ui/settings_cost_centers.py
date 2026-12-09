@@ -25,7 +25,7 @@ from fiskal.ui.labels import (
 )
 from fiskal.ui.messages import flash
 from fiskal.ui.settings_delete import render_delete
-from fiskal.ui.settings_search import filter_items
+from fiskal.ui.settings_search import filter_items, render_search
 
 _CREATE_KEY = "settings_cost_center_create"
 
@@ -130,10 +130,11 @@ def _render_item(session: Session, cost_center: CostCenter) -> None:
 
 def render_cost_centers(session: Session) -> None:
     """Render the cost center management section."""
+    query = render_search("cost_centers")
     st.caption(translate("settings.cost_centers_intro"))
     _render_create(session)
     cost_centers = filter_items(
-        "cost_centers",
+        query,
         list_cost_centers(session, active_only=False),
         lambda item: (cost_center_label(item), description_text(item)),
     )
