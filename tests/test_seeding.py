@@ -11,7 +11,8 @@ from fiskal.classification import (
     seed_neutral_data,
     update_rule,
 )
-from fiskal.db.models import Category, CostCenter, Rule
+from fiskal.classification.seeding import CATEGORY_SEEDED_PREFIX
+from fiskal.db.models import Category, CostCenter, ProfileSetting, Rule
 from fiskal.domain.enums import (
     CategoryKind,
     ClassificationOrigin,
@@ -361,6 +362,9 @@ def test_existing_profile_gains_rental_expenses_only(session: Session) -> None:
     """Reseeding an older profile adds the new category and changes nothing else."""
     seed_neutral_data(session)
     session.query(Category).filter_by(name_key="category.rental_expenses").delete()
+    session.query(ProfileSetting).filter_by(
+        key=CATEGORY_SEEDED_PREFIX + "category.rental_expenses"
+    ).delete()
     housing = session.query(Category).filter_by(name_key="category.housing").one()
     housing.custom_name = "Home costs"
     session.commit()

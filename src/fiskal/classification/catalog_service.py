@@ -5,10 +5,10 @@ translation ``name_key``; renaming one stores a ``custom_name`` next to the key,
 so seeding (matched by key) never overwrites the owner's choice. Transactions,
 rules, templates and accounts may reference an item, so a used item is
 deactivated instead of deleted, and deactivated items keep their label on the
-movements that already use them. Default (seed) items are re-created by
-seeding, so they can only be deactivated. An owner item nothing references can
-be deleted; the domain refuses to delete a used one, so the
-reassign-then-delete rule does not depend on the interface. An item still used
+movements that already use them. Any item nothing references, default or
+owner-created, can be deleted (seeding installs each default key only once, so
+a deleted default item stays deleted); the domain refuses to delete a used one,
+so the reassign-then-delete rule does not depend on the interface. An item still used
 by an active rule cannot be deactivated until the rule is changed, so a rule
 never silently keeps assigning a hidden item.
 """
@@ -266,8 +266,6 @@ def category_usage(session: Session, category_id: UUID) -> int:
 def delete_cost_center(session: Session, cost_center_id: UUID) -> None:
     """Delete a cost center nothing references; a used one can only be deactivated."""
     cost_center = _get_cost_center(session, cost_center_id)
-    if cost_center.name_key:
-        raise CatalogError("settings.error.seed_not_deletable")
     used = cost_center_usage(session, cost_center_id)
     if used:
         raise CatalogError("settings.error.cost_center_in_use", count=used)
@@ -378,8 +376,6 @@ def update_category(
 def delete_category(session: Session, category_id: UUID) -> None:
     """Delete a category nothing references; a used one can only be deactivated."""
     category = _get_category(session, category_id)
-    if category.name_key:
-        raise CatalogError("settings.error.seed_not_deletable")
     used = category_usage(session, category_id)
     if used:
         raise CatalogError("settings.error.category_in_use", count=used)

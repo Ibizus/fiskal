@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from uuid import uuid4
+from collections.abc import Callable
+from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy.orm import Session
@@ -22,6 +24,7 @@ from fiskal.classification import (
     update_category,
     update_cost_center,
 )
+from fiskal.classification.catalog_service import category_usage, cost_center_usage
 from fiskal.db.models import Category, CostCenter
 from fiskal.domain.enums import CategoryKind, ProrationAnchor
 from fiskal.domain.seed import DEFAULT_CATEGORIES, DEFAULT_COST_CENTERS
@@ -468,21 +471,49 @@ def test_cost_center_deletable_after_reassigning_movements(session: Session) -> 
     assert session.get(CostCenter, old_id) is None
 
 
-def test_seed_items_cannot_be_deleted(session: Session) -> None:
-    """Default items are re-created by seeding, so only deactivation is allowed."""
+def test_unused_seed_items_can_be_deleted_and_stay_deleted(session: Session) -> None:
+    """An unused default item is deleted and seeding never brings it back."""
     seed_neutral_data(session)
-    center = session.query(CostCenter).filter(CostCenter.name_key.is_not(None)).first()
-    category = session.query(Category).filter(Category.name_key.is_not(None)).first()
-    assert center is not None
-    assert category is not None
+    center = _unused_seed(session, CostCenter, cost_center_usage)
+    category = _unused_seed(session, Category, category_usage)
+    center_key, category_key = center.name_key, category.name_key
+
+    delete_cost_center(session, center.id)
+    delete_category(session, category.id)
+    result = seed_neutral_data(session)
+
+    assert result.cost_centers_created == 0
+    assert result.categories_created == 0
+    assert session.query(CostCenter).filter_by(name_key=center_key).count() == 0
+    assert session.query(Category).filter_by(name_key=category_key).count() == 0
+
+
+def test_used_seed_items_cannot_be_deleted(session: Session) -> None:
+    """A default item used by a movement is refused like any other used item."""
+    seed_neutral_data(session)
+    center = _unused_seed(session, CostCenter, cost_center_usage)
+    category = _unused_seed(session, Category, category_usage)
+    account = _account(session)
+    _transaction(session, account=account, category=category, cost_center=center)
 
     with pytest.raises(CatalogError) as center_error:
         delete_cost_center(session, center.id)
     with pytest.raises(CatalogError) as category_error:
         delete_category(session, category.id)
 
-    assert center_error.value.key == "settings.error.seed_not_deletable"
-    assert category_error.value.key == "settings.error.seed_not_deletable"
+    assert center_error.value.key == "settings.error.cost_center_in_use"
+    assert category_error.value.key == "settings.error.category_in_use"
+    assert session.get(CostCenter, center.id) is not None
+    assert session.get(Category, category.id) is not None
+
+
+def _unused_seed(
+    session: Session,
+    model: type[Category] | type[CostCenter],
+    usage: Callable[[Session, UUID], int],
+) -> Any:
+    items = session.query(model).filter(model.name_key.is_not(None)).all()
+    return next(item for item in items if usage(session, item.id) == 0)
 
 
 def test_unused_owner_category_can_be_deleted(session: Session) -> None:

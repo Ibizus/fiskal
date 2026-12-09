@@ -441,9 +441,9 @@ Six Streamlit pages in the core:
    key-value table of the profile database and applied to every page; it
    defaults to English when unset. User-created items store a plain
    `custom_name`; default items keep a translation key and an optional
-   `custom_name` that wins when present. Default items and items in use by
-   movements, rules, templates or accounts are never deleted, only
-   deactivated. Accounts editing and detector thresholds remain to be built.
+   `custom_name` that wins when present. Items in use by movements, rules,
+   templates or accounts are never deleted, only deactivated; an unused default
+   item can be deleted and seeding does not re-create it. Accounts editing and detector thresholds remain to be built.
 
 ## Reports
 

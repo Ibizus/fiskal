@@ -130,11 +130,7 @@ def _render_create(session: Session) -> None:
 
 def _render_delete(session: Session, category: Category, key: str) -> bool:
     used = category_usage(session, category.id)
-    reason = None
-    if category.name_key:
-        reason = translate("settings.delete_seed")
-    elif used:
-        reason = translate("settings.delete_in_use").format(count=used)
+    reason = translate("settings.delete_in_use").format(count=used) if used else None
     try:
         return render_delete(
             key,

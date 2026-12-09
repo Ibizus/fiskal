@@ -372,8 +372,6 @@
   "settings.rule_deleted": "Rule deleted. Pending movements were reclassified; validated movements keep their classification.",
   "settings.delete_rule_help": "Deleting removes the rule for good; deactivate it instead to keep it.",
   "settings.delete_in_use": "In use by {count} record(s) (movements, rules, templates or accounts): it can only be deactivated. Reassign them first to delete it.",
-  "settings.delete_seed": "Default items cannot be deleted; deactivate it instead.",
   "settings.error.cost_center_in_use": "This cost center is used by {count} record(s); it can only be deactivated. Reassign them first to delete it.",
-  "settings.error.category_in_use": "This category is used by {count} record(s); it can only be deactivated. Reassign them first to delete it.",
-  "settings.error.seed_not_deletable": "Default items cannot be deleted; deactivate it instead."
+  "settings.error.category_in_use": "This category is used by {count} record(s); it can only be deactivated. Reassign them first to delete it."
 }
