@@ -786,13 +786,19 @@ def test_settings_success_stays_in_categories_section(
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     _open_section(app, "categories")
     app.button(key="settings_category_create_toggle").click().run()
-    app.text_input(key="settings_category_create_name").input("Flat A taxes")
+    app.text_input(key="settings_category_create_0_name").input("Flat A taxes")
     app.button(key="settings_category_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert app.radio(key="settings_section").value == "categories"
     assert 'Category "Flat A taxes" created.' in [s.value for s in app.success]
     assert "settings_category_create_submit" not in [b.key for b in app.button]
+    # The create widgets are replaced by new, empty ones under new keys, so
+    # the browser cannot send the previous values back.
+    app.button(key="settings_category_create_toggle").click().run()
+    keys = {widget.key for widget in app.text_input}
+    assert "settings_category_create_0_name" not in keys
+    assert app.text_input(key="settings_category_create_1_name").value == ""
 
 
 def test_settings_creates_category(isolated_profile: Path) -> None:
@@ -800,10 +806,10 @@ def test_settings_creates_category(isolated_profile: Path) -> None:
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     _open_section(app, "categories")
     app.button(key="settings_category_create_toggle").click().run()
-    app.text_input(key="settings_category_create_name").input("Flat A rent")
-    app.selectbox(key="settings_category_create_kind").select("income")
-    app.selectbox(key="settings_category_create_source").select("rental")
-    app.text_input(key="settings_category_create_months").input("12")
+    app.text_input(key="settings_category_create_0_name").input("Flat A rent")
+    app.selectbox(key="settings_category_create_0_kind").select("income")
+    app.selectbox(key="settings_category_create_0_source").select("rental")
+    app.text_input(key="settings_category_create_0_months").input("12")
     app.button(key="settings_category_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -1381,7 +1387,7 @@ def test_settings_create_forms_are_collapsed_until_plus(
     app = AppTest.from_file(str(SETTINGS_PAGE)).run()
     for section, key, name_key in (
         ("cost_centers", "settings_cost_center_create", None),
-        ("categories", "settings_category_create", "settings_category_create_name"),
+        ("categories", "settings_category_create", "settings_category_create_0_name"),
     ):
         _open_section(app, section)
         assert key + "_submit" not in [b.key for b in app.button]
@@ -1423,12 +1429,14 @@ def test_settings_income_source_only_for_income_kind(isolated_profile: Path) -> 
     _open_section(app, "categories")
     app.button(key="settings_category_create_toggle").click().run()
 
-    app.selectbox(key="settings_category_create_kind").select("income").run()
-    assert [s.key for s in app.selectbox if s.key == "settings_category_create_source"]
+    app.selectbox(key="settings_category_create_0_kind").select("income").run()
+    assert [
+        s.key for s in app.selectbox if s.key == "settings_category_create_0_source"
+    ]
 
-    app.selectbox(key="settings_category_create_kind").select("expense").run()
+    app.selectbox(key="settings_category_create_0_kind").select("expense").run()
     assert not [
-        s.key for s in app.selectbox if s.key == "settings_category_create_source"
+        s.key for s in app.selectbox if s.key == "settings_category_create_0_source"
     ]
     assert not app.exception, f"App raised an exception: {app.exception}"
 

@@ -35,7 +35,7 @@ _NATURES = [member.value for member in CategoryNature]
 _SOURCES = [member.value for member in IncomeSource]
 _ANCHORS = [member.value for member in ProrationAnchor]
 _CREATE_PREFIX = "settings_category_create"
-_CREATE_FIELDS = ("name", "description", "kind", "nature", "source", "months", "anchor")
+_CREATE_VERSION = "settings_category_create_version"
 
 
 def _spec_from_inputs(prefix: str, category: Category | None) -> CategorySpec | None:
@@ -126,8 +126,10 @@ def _render_create(session: Session) -> None:
 
 def _create_form(session: Session) -> None:
     # Plain widgets, not ``st.form``: the income source field must react to the
-    # selected kind. The inputs are cleared by hand after a creation.
-    spec = _spec_from_inputs(_CREATE_PREFIX, None)
+    # selected kind. A successful creation bumps the version in the widget keys,
+    # so the browser renders new, empty widgets instead of the stale values.
+    version = st.session_state.get(_CREATE_VERSION, 0)
+    spec = _spec_from_inputs(f"{_CREATE_PREFIX}_{version}", None)
     submitted = st.button(
         translate("settings.category_create"),
         key="settings_category_create_submit",
@@ -139,8 +141,7 @@ def _create_form(session: Session) -> None:
     except CatalogError as exc:
         st.error(exc.message())
         return
-    for field in _CREATE_FIELDS:
-        st.session_state.pop(f"{_CREATE_PREFIX}_{field}", None)
+    st.session_state[_CREATE_VERSION] = version + 1
     settings_create.close(_CREATE_KEY)
     flash(
         "success",
