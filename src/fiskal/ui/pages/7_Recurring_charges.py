@@ -1,0 +1,122 @@
+"""Recurring charges page: proposals to confirm or dismiss, and confirmed charges.
+
+The detector only proposes. Each decision is stored by counterparty and
+currency, so it survives re-imports and is allowed on closed months. All logic
+lives in ``fiskal.reports.recurring_charges``; this page only renders it.
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+from sqlalchemy.orm import Session
+
+from fiskal.i18n import translate
+from fiskal.reports.recurring_charges import (
+    Decision,
+    RecurringCharge,
+    clear_decision,
+    detect_recurring_charges,
+    record_decision,
+)
+from fiskal.ui.labels import format_minor
+from fiskal.ui.language import apply_profile_language
+from fiskal.ui.messages import show_flashes
+from fiskal.ui.session import open_session
+
+
+def _last_increase(charge: RecurringCharge) -> str:
+    if charge.last_increase_date is None or charge.last_increase_amount_minor is None:
+        return translate("recurring.no_increase")
+    return translate("recurring.increase_detail").format(
+        date=f"{charge.last_increase_date:%Y-%m-%d}",
+        previous=format_minor(charge.previous_amount_minor or 0, charge.currency_code),
+        amount=format_minor(charge.last_increase_amount_minor, charge.currency_code),
+    )
+
+
+def _row(charge: RecurringCharge) -> dict[str, str]:
+    return {
+        translate("recurring.col_counterparty"): charge.name,
+        translate("recurring.col_interval"): translate(
+            f"recurring.interval.{charge.interval.value}"
+        ),
+        translate("recurring.col_occurrences"): str(charge.occurrence_count),
+        translate("recurring.col_last_date"): f"{charge.last_date:%Y-%m-%d}",
+        translate("recurring.col_amount"): format_minor(
+            charge.last_amount_minor, charge.currency_code
+        ),
+        translate("recurring.col_last_increase"): _last_increase(charge),
+    }
+
+
+def _key(charge: RecurringCharge, action: str) -> str:
+    return f"recurring_{action}_{charge.currency_code}_{charge.counterparty_key}"
+
+
+def _render_group(
+    session: Session,
+    charges: list[RecurringCharge],
+    *,
+    actions: tuple[tuple[str, Decision | None], ...],
+) -> None:
+    st.dataframe([_row(c) for c in charges], hide_index=True, use_container_width=True)
+    for charge in charges:
+        label = f"{charge.name} ({charge.currency_code})"
+        columns = st.columns([3, *([1] * len(actions))])
+        columns[0].write(label)
+        for column, (text_key, decision) in zip(columns[1:], actions, strict=False):
+            if column.button(translate(text_key), key=_key(charge, text_key)):
+                if decision is None:
+                    clear_decision(
+                        session,
+                        counterparty_key=charge.counterparty_key,
+                        currency_code=charge.currency_code,
+                    )
+                else:
+                    record_decision(
+                        session,
+                        counterparty_key=charge.counterparty_key,
+                        currency_code=charge.currency_code,
+                        decision=decision,
+                    )
+                st.rerun()
+
+
+def main() -> None:
+    """Render the Recurring charges page."""
+    apply_profile_language()
+    st.set_page_config(page_title=translate("nav.recurring_charges"), page_icon="🔁")
+    st.header(translate("nav.recurring_charges"))
+    st.caption(translate("recurring.intro"))
+    show_flashes()
+    with open_session() as session:
+        charges = detect_recurring_charges(session)
+        proposals = [c for c in charges if c.decision is None]
+        confirmed = [c for c in charges if c.decision is Decision.CONFIRMED]
+        dismissed = [c for c in charges if c.decision is Decision.DISMISSED]
+        st.subheader(translate("recurring.proposals"))
+        if proposals:
+            _render_group(
+                session,
+                proposals,
+                actions=(
+                    ("recurring.confirm", Decision.CONFIRMED),
+                    ("recurring.dismiss", Decision.DISMISSED),
+                ),
+            )
+        else:
+            st.info(translate("recurring.no_proposals"))
+        st.subheader(translate("recurring.confirmed"))
+        if confirmed:
+            _render_group(session, confirmed, actions=(("recurring.unconfirm", None),))
+        else:
+            st.info(translate("recurring.no_confirmed"))
+        if dismissed:
+            with st.expander(translate("recurring.dismissed")):
+                _render_group(
+                    session, dismissed, actions=(("recurring.reconsider", None),)
+                )
+
+
+if __name__ == "__main__":
+    main()

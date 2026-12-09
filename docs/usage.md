@@ -118,6 +118,9 @@ The working pages:
 - **Reports** — the yearly summary, cost-center and income views, with a cash
   versus real-cost selector, the Transactions filters and CSV export; see
   *Reports* below.
+- **Recurring charges** — proposals of charges that repeat with a stable
+  amount, to confirm or dismiss, and the confirmed ones with their last
+  increase; see *Recurring charges* below.
 - **Language** — the sidebar selector switches the interface between English
   and Spanish and remembers the choice in the profile database (never in the
   repository). Without a saved choice the interface is in English.
@@ -690,6 +693,36 @@ one row per cost center and currency, so like the overview it lists every cost
 center whatever the cost center filter. Amounts are plain decimals with
 the currency in its own column and English headers, so the file is independent
 of the interface language.
+
+## Recurring charges
+
+The **Recurring charges** page proposes the charges that keep repeating, so you
+can see what you pay regularly and when the price went up.
+
+Fiskal groups your expense movements by counterparty (ignoring case,
+punctuation and reference numbers) and currency, and proposes a group when:
+
+- it has at least 3 charges about a month apart or about three months apart, or
+  at least 2 charges about a year apart, and
+- the amounts stay within 10% of each other (the smallest is at most 10% below
+  the largest).
+
+Only charges are considered: income, refunds, internal transfers and the
+movements generated from recurring templates are left out (a template is
+already a declared recurring charge). Only the newest regular run counts, so an
+old irregular history does not hide a current subscription. A price change of
+more than 10% starts a new series, which is proposed again once it has enough
+charges.
+
+Each proposal shows the interval, the number of charges, the last charge and
+the **last increase**: the date of the latest charge that cost more than the one
+before, with the previous and the new amount. **Confirm** moves it to the
+confirmed list; **Dismiss** hides it under *Dismissed proposals*, where
+**Propose again** brings it back. The decision is stored by counterparty and
+currency, so re-importing a statement or adding new movements never loses it.
+Recording a decision never changes a movement and is allowed on closed months.
+A confirmed charge stays listed while the detector still finds it in your
+movements. The thresholds are fixed for now.
 
 ## Pre-commit
 
