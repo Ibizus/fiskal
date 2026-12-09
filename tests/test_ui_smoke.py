@@ -616,7 +616,13 @@ def test_settings_page_renders_seed_items_with_help(isolated_profile: Path) -> N
     assert "Settings" in [h.value for h in app.header]
     section = app.radio(key="settings_section")
     assert section.value == "cost_centers"
-    assert list(section.options) == ["Cost centers", "Categories", "Rules", "Templates"]
+    assert list(section.options) == [
+        "Cost centers",
+        "Categories",
+        "Rules",
+        "Templates",
+        "Backup",
+    ]
     captions = [caption.value for caption in app.caption]
     assert (
         "Movements shared by everyone at home: rent or mortgage, bills and groceries."

@@ -53,8 +53,8 @@ keep transactions, and report by category and cost center.
    recurring-charge report belongs to task 10, not here.
 10. Month close, recurring-charge detector and manual backup. Month close is
     done (closed months, reopen log, enforcement in import, reclassification
-    and pairing, acknowledged manual changes); the detector and the backup
-    remain.
+    and pairing, acknowledged manual changes) and the manual backup (a
+    download from Settings) are done; the recurring-charge detector remains.
 11. User documentation and usability test.
 
 ## Optional modules (after the core)

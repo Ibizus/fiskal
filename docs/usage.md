@@ -65,7 +65,7 @@ The working pages:
   *Manual entries, recurring templates and the cash account* below.
 - **Settings** — configure the application from the interface, in sections
   picked at the top of the page; the selected section stays open after a save.
-  Every section has a search box at the top that filters the listed items
+  Every section that lists items has a search box at the top that filters them
   by name and description (for templates, by the description and the
   category; for rules, by the text to match and the category), ignoring case;
   it only changes what is shown, never your data.
@@ -94,6 +94,11 @@ The working pages:
   center, day of the month, start month and optional end month), edit it,
   deactivate and reactivate it; see *Manual entries, recurring templates and
   the cash account* below.
+  *Backup*: press **Download backup** to get a consistent copy of the profile
+  database, named with the profile and the date and time; your browser asks
+  where to save it. It is safe to use while the app is open. Restoring is not
+  part of Fiskal yet, and the file holds all your financial data, so store it
+  somewhere private.
   A rule can be deleted (after ticking the confirmation); deactivate it instead
   to keep it. Deleting a rule reclassifies pending movements, and validated
   movements keep their classification. A category or cost center can be
