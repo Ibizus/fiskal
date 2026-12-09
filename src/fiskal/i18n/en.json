@@ -131,6 +131,7 @@
   "import.classified_rule": "Classified by rule",
   "import.duplicate": "Already loaded",
   "import.error.month_closed": "This statement adds movements to the closed months {months}. Reopen them on the Month close page to import it.",
+  "import.error.revert_month_closed": "it has movements in the closed month {month}. Reopen it on the Month close page to revert it.",
   "import.first_date": "First movement date",
   "import.import_button": "Import statement",
   "import.last_date": "Last movement date",

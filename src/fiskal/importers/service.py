@@ -28,6 +28,7 @@ from fiskal.domain.enums import (
 )
 from fiskal.importers.base import (
     ClosedMonthImportError,
+    ClosedMonthRevertError,
     ImportedTransaction,
     Importer,
     ImporterError,
@@ -282,10 +283,7 @@ def revert_import(session: Session, import_id: UUID) -> None:
         session, [txn.operation_date for txn in transactions]
     )
     if closed_month is not None:
-        raise ImportRevertError(
-            f"cannot revert an import with movements in the closed month "
-            f"{closed_month:%Y-%m}"
-        )
+        raise ClosedMonthRevertError(closed_month)
     for txn in transactions:
         if (
             txn.status == TransactionStatus.VALIDATED.value

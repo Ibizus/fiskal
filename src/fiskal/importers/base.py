@@ -124,6 +124,21 @@ class ImportRevertError(Exception):
     """Raised when a whole import cannot be reverted."""
 
 
+class ClosedMonthRevertError(ImportRevertError):
+    """Raised when an import to revert has movements in a closed month.
+
+    Carries the closed month so the interface can show the refusal in the
+    owner's language; ``str()`` stays an English message for logs and tests.
+    """
+
+    def __init__(self, month: date) -> None:
+        """Store the closed month that blocks the revert."""
+        super().__init__(
+            f"cannot revert an import with movements in the closed month {month:%Y-%m}"
+        )
+        self.month = month
+
+
 def field_values(obj: object, fields: tuple[str, ...]) -> tuple[object, ...]:
     """Return the named attribute values of ``obj`` in declaration order."""
     return tuple(getattr(obj, name) for name in fields)
