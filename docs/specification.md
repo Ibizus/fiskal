@@ -501,8 +501,10 @@ A month is the calendar month of the transaction's operation date. It can be
 closed only when it has movements and none of them is pending. Closing and
 reopening are both stored in an event log that the Month close page shows.
 
-Undoing a confirmed by-concept group (or single rows of it) is refused as a
-whole while any of its movements is in a closed month. Manual entries and
+Undoing a confirmed by-concept group is refused as a whole while any of its
+movements, including those its rule validated automatically, is in a closed
+month. Returning single rows of a group is refused as a whole when any of the
+chosen rows is in a closed month. Manual entries and
 recurring templates may still change a closed month, but only with an explicit
 acknowledgement naming every closed month the operation affects; each such
 operation is recorded once in the same event log. The automatic template

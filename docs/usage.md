@@ -384,9 +384,10 @@ A closed month is frozen:
 - rules, the by-concept groups and explicit rule reapplication leave its
   movements alone, and validating, correcting or sending back a movement of it
   is refused;
-- undoing a confirmed by-concept group, or returning single rows of it, is
-  refused as a whole when any of its movements is in a closed month; nothing
-  changes until you reopen the month;
+- undoing a confirmed by-concept group is refused as a whole when any of its
+  movements, including those its rule validated automatically, is in a closed
+  month, and returning single rows of it is refused as a whole when any of the
+  chosen rows is; nothing changes until you reopen the month;
 - internal-transfer pairing ignores its movements, and a pair that touches it
   cannot be confirmed, rejected or undone.
 
