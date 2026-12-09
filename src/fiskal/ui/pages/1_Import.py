@@ -13,7 +13,11 @@ from fiskal.importers import (
     import_statement,
     revert_import,
 )
-from fiskal.importers.base import ClosedMonthImportError, ImportSummary
+from fiskal.importers.base import (
+    ClosedMonthImportError,
+    ClosedMonthRevertError,
+    ImportSummary,
+)
 from fiskal.month_close import format_months
 from fiskal.services import (
     AccountCreationError,
@@ -203,6 +207,12 @@ def _render_revert(session: Session) -> None:
     if st.button(translate("import.revert_button")):
         try:
             revert_import(session, selected.id)
+        except ClosedMonthRevertError as exc:
+            reason = translate("import.error.revert_month_closed").format(
+                month=format_months([exc.month])
+            )
+            st.error(f"{translate('import.revert_error')} {reason}")
+            return
         except ImportRevertError as exc:
             st.error(f"{translate('import.revert_error')} {exc}")
             return

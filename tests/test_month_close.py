@@ -66,6 +66,7 @@ from fiskal.entries import (
 from fiskal.i18n import translate
 from fiskal.importers.base import (
     ClosedMonthImportError,
+    ClosedMonthRevertError,
     ImportedTransaction,
     Importer,
     ImporterError,
@@ -353,8 +354,10 @@ def test_revert_import_in_closed_month_is_rejected(session: Session) -> None:
     )
     session.add(ClosedMonth(month=JAN))
     session.commit()
-    with pytest.raises(ImportRevertError, match="closed month"):
+    with pytest.raises(ImportRevertError, match="closed month") as raised:
         revert_import(session, result.import_id)
+    assert isinstance(raised.value, ClosedMonthRevertError)
+    assert raised.value.month == JAN
 
 
 def _entry_spec(session: Session, day: date) -> ManualEntrySpec:
@@ -735,4 +738,14 @@ def test_closed_month_import_refusal_is_translated() -> None:
         assert "2024-01" in text.format(months=format_months([JAN]))
     assert translate("import.error.month_closed", "es") != translate(
         "import.error.month_closed", "en"
+    )
+
+
+def test_closed_month_revert_refusal_is_translated() -> None:
+    """The revert refusal has a catalog text in every language naming the month."""
+    for locale in ("en", "es"):
+        text = translate("import.error.revert_month_closed", locale)
+        assert "2024-01" in text.format(month=format_months([JAN]))
+    assert translate("import.error.revert_month_closed", "es") != translate(
+        "import.error.revert_month_closed", "en"
     )
