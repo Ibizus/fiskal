@@ -28,6 +28,7 @@ from fiskal.ui.forms import FormValueError, format_optional_int, parse_optional_
 from fiskal.ui.labels import category_label, description_text, help_text, status_marker
 from fiskal.ui.messages import flash
 from fiskal.ui.settings_delete import render_delete
+from fiskal.ui.settings_search import filter_items
 
 _KINDS = [member.value for member in CategoryKind]
 _NATURES = [member.value for member in CategoryNature]
@@ -191,5 +192,10 @@ def render_categories(session: Session) -> None:
     """Render the category management section."""
     st.caption(translate("settings.categories_intro"))
     _render_create(session)
-    for category in list_categories(session, active_only=False):
+    categories = filter_items(
+        "categories",
+        list_categories(session, active_only=False),
+        lambda item: (category_label(item), description_text(item)),
+    )
+    for category in categories:
         _render_item(session, category)

@@ -39,6 +39,7 @@ from fiskal.ui.labels import (
 )
 from fiskal.ui.messages import flash
 from fiskal.ui.settings_delete import render_delete
+from fiskal.ui.settings_search import filter_items
 
 _MODES = [member.value for member in RuleMatchMode]
 _TYPES = [
@@ -218,7 +219,12 @@ def render_rules(session: Session) -> None:
     all_cost_centers = list_cost_centers(session, active_only=False)
     active_cost_centers = [item for item in all_cost_centers if item.is_active]
     cost_centers_by_id = {item.id: item for item in all_cost_centers}
-    for rule in rules:
+    shown = filter_items(
+        "rules",
+        rules,
+        lambda rule: (rule.pattern, category_label(by_id.get(rule.category_id))),
+    )
+    for rule in shown:
         # Keep an inactive current category or cost center selectable so the
         # editor shows the rule's own value instead of a different one.
         choices = list(active_categories)

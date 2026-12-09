@@ -42,6 +42,7 @@ from fiskal.ui.labels import (
     status_marker,
     transaction_type_label,
 )
+from fiskal.ui.settings_search import filter_items
 
 _TYPES = [entry_type.value for entry_type in ENTRY_TYPES]
 _ACK_KEY = "settings_template"
@@ -359,7 +360,15 @@ def render_templates(session: Session) -> None:
     if not templates:
         st.caption(translate("settings.templates_empty"))
         return
-    for template in templates:
+    shown = filter_items(
+        "templates",
+        templates,
+        lambda item: (
+            item.description,
+            category_label(categories_by_id.get(item.category_id)),
+        ),
+    )
+    for template in shown:
         _render_item(
             session,
             template,
