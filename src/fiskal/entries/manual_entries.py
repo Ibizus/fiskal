@@ -23,7 +23,12 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
-from fiskal.entries.errors import ClosedMonthsError, EntriesError
+from fiskal.entries.duplicates import DuplicateMatch, find_possible_duplicates
+from fiskal.entries.errors import (
+    ClosedMonthsError,
+    EntriesError,
+    PossibleDuplicatesError,
+)
 from fiskal.month_close import (
     closed_months_among,
     record_manual_change,
@@ -179,21 +184,42 @@ def acknowledge_closed_months(
     return affected
 
 
+def require_acknowledgement(
+    affected: tuple[date, ...],
+    duplicates: Collection[DuplicateMatch],
+    *,
+    acknowledged_closed_months: Collection[date],
+    acknowledged_duplicates: bool,
+) -> None:
+    """Refuse a change whose notices are not acknowledged, before it writes.
+
+    One error covers both notices: a :class:`PossibleDuplicatesError` when
+    ``duplicates`` is not acknowledged (it also lists the closed months
+    ``affected``), else a :class:`ClosedMonthsError` for closed months missing
+    from ``acknowledged_closed_months``.
+    """
+    if duplicates and not acknowledged_duplicates:
+        raise PossibleDuplicatesError(affected, tuple(duplicates))
+    if unacknowledged(affected, acknowledged_closed_months):
+        raise ClosedMonthsError(affected)
+
+
 def create_manual_entry(
     session: Session,
     spec: ManualEntrySpec,
     *,
     acknowledged_closed_months: Collection[date] = (),
+    acknowledged_duplicates: bool = False,
 ) -> Transaction:
     """Create a validated, fully editable manual entry.
 
     The entry is created validated because the owner chose the classification
     while typing it; it never enters the validation queue. An entry in a closed
     month needs that month in ``acknowledged_closed_months`` and is logged.
+    Possible duplicates (same account and amount, close date) refuse the entry
+    with :class:`PossibleDuplicatesError` until ``acknowledged_duplicates`` is
+    set; they never block saving for good.
     """
-    affected = acknowledge_closed_months(
-        session, (spec.operation_date,), acknowledged_closed_months
-    )
     account = _active_account(session, spec.account_id)
     description = clean_description(spec.description, MAX_DESCRIPTION_LENGTH)
     type_enum = _check_classification(
@@ -202,6 +228,18 @@ def create_manual_entry(
         spec.amount_minor,
         spec.category_id,
         spec.cost_center_id,
+    )
+    affected = closed_months_among(session, (spec.operation_date,))
+    require_acknowledgement(
+        affected,
+        find_possible_duplicates(
+            session,
+            account_id=account.id,
+            operation_date=spec.operation_date,
+            amount_minor=spec.amount_minor,
+        ),
+        acknowledged_closed_months=acknowledged_closed_months,
+        acknowledged_duplicates=acknowledged_duplicates,
     )
     txn = Transaction(
         account_id=account.id,

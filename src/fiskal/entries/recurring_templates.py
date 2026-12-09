@@ -31,13 +31,15 @@ from fiskal.db.models import (
     Transaction,
 )
 from fiskal.domain.enums import ClassificationOrigin, TransactionStatus
-from fiskal.entries.errors import ClosedMonthsError, EntriesError
+from fiskal.entries.duplicates import DuplicateMatch, find_possible_duplicates
+from fiskal.entries.errors import EntriesError
 from fiskal.entries.manual_entries import (
     _active_account,
     _check_classification,
     clean_description,
+    require_acknowledgement,
 )
-from fiskal.month_close import closed_months, record_manual_change, unacknowledged
+from fiskal.month_close import closed_months, record_manual_change
 
 MAX_DESCRIPTION_LENGTH = 255
 MIN_DAY_OF_MONTH = 1
@@ -119,24 +121,71 @@ def _validate_spec(session: Session, spec: RecurringTemplateSpec) -> dict[str, o
     }
 
 
+@dataclass(frozen=True)
+class _Plan:
+    """The fields of a template that decide which entries it would generate."""
+
+    account_id: UUID
+    amount_minor: int
+    day_of_month: int
+    start_month: date
+    end_month: date | None
+
+
+def _plan_of(template: RecurringTemplate) -> _Plan:
+    return _Plan(
+        template.account_id,
+        template.amount_minor,
+        template.day_of_month,
+        template.start_month,
+        template.end_month,
+    )
+
+
+def _planned_duplicates(
+    session: Session, plan: _Plan, generated: set[tuple[int, int]], today: date
+) -> list[DuplicateMatch]:
+    """Return the movements that the months still to generate may duplicate."""
+    end = _month_end(plan.start_month, plan.end_month, today)
+    if end is None:
+        return []
+    found: dict[UUID, DuplicateMatch] = {}
+    for year, month in _iter_months(plan.start_month, end):
+        if (year, month) in generated:
+            continue
+        day = _day_in_month(year, month, plan.day_of_month)
+        for match in find_possible_duplicates(
+            session,
+            account_id=plan.account_id,
+            operation_date=date(year, month, day),
+            amount_minor=plan.amount_minor,
+        ):
+            found[match.transaction_id] = match
+    return sorted(found.values(), key=lambda m: (m.operation_date, m.transaction_id))
+
+
 def _require_acknowledged(
     session: Session,
+    plan: _Plan,
     *,
-    start_month: date,
-    end_month: date | None,
     template_id: UUID | None,
     acknowledged: Collection[date],
+    acknowledged_duplicates: bool,
     today: date | None,
 ) -> None:
-    """Refuse a template change whose generation reaches unacknowledged months."""
+    """Refuse a template change whose generation needs an unacknowledged notice."""
     generated = (
         _generated_months(session, template_id) if template_id is not None else set()
     )
-    affected = _closed_months_to_generate(
-        session, start_month, end_month, generated, today or date.today()
+    now = today or date.today()
+    require_acknowledgement(
+        _closed_months_to_generate(
+            session, plan.start_month, plan.end_month, generated, now
+        ),
+        _planned_duplicates(session, plan, generated, now),
+        acknowledged_closed_months=acknowledged,
+        acknowledged_duplicates=acknowledged_duplicates,
     )
-    if unacknowledged(affected, acknowledged):
-        raise ClosedMonthsError(affected)
 
 
 def create_template(
@@ -144,22 +193,31 @@ def create_template(
     spec: RecurringTemplateSpec,
     *,
     acknowledged_closed_months: Collection[date] = (),
+    acknowledged_duplicates: bool = False,
     as_of: date | None = None,
 ) -> RecurringTemplate:
     """Create an active template; the caller then generates its months.
 
     Refused, writing nothing, when its months up to ``as_of`` (today by
-    default) reach a closed month missing from ``acknowledged_closed_months``;
-    pass the same acknowledgement to :func:`generate_missing_months`.
+    default) reach a closed month missing from ``acknowledged_closed_months``
+    or may duplicate existing movements (see :mod:`fiskal.entries.duplicates`)
+    without ``acknowledged_duplicates``; pass the same acknowledgement to
+    :func:`generate_missing_months`.
     """
     fields = _validate_spec(session, spec)
     start_month, end_month = _spec_range(spec)
     _require_acknowledged(
         session,
-        start_month=start_month,
-        end_month=end_month,
+        _Plan(
+            spec.account_id,
+            spec.amount_minor,
+            spec.day_of_month,
+            start_month,
+            end_month,
+        ),
         template_id=None,
         acknowledged=acknowledged_closed_months,
+        acknowledged_duplicates=acknowledged_duplicates,
         today=as_of,
     )
     template = RecurringTemplate(**fields, is_active=True)
@@ -174,6 +232,7 @@ def update_template(
     spec: RecurringTemplateSpec,
     *,
     acknowledged_closed_months: Collection[date] = (),
+    acknowledged_duplicates: bool = False,
     as_of: date | None = None,
 ) -> RecurringTemplate:
     """Replace a template's fields.
@@ -191,10 +250,16 @@ def update_template(
         start_month, end_month = _spec_range(spec)
         _require_acknowledged(
             session,
-            start_month=start_month,
-            end_month=end_month,
+            _Plan(
+                spec.account_id,
+                spec.amount_minor,
+                spec.day_of_month,
+                start_month,
+                end_month,
+            ),
             template_id=template.id,
             acknowledged=acknowledged_closed_months,
+            acknowledged_duplicates=acknowledged_duplicates,
             today=as_of,
         )
     for field, value in fields.items():
@@ -209,6 +274,7 @@ def set_template_active(
     *,
     active: bool,
     acknowledged_closed_months: Collection[date] = (),
+    acknowledged_duplicates: bool = False,
     as_of: date | None = None,
 ) -> RecurringTemplate:
     """Deactivate or reactivate a template; it is never deleted.
@@ -222,10 +288,10 @@ def set_template_active(
     if active:
         _require_acknowledged(
             session,
-            start_month=template.start_month,
-            end_month=template.end_month,
+            _plan_of(template),
             template_id=template.id,
             acknowledged=acknowledged_closed_months,
+            acknowledged_duplicates=acknowledged_duplicates,
             today=as_of,
         )
     template.is_active = active
@@ -362,6 +428,7 @@ def generate_missing_months(
     templates: Sequence[RecurringTemplate] | None = None,
     as_of: date | None = None,
     acknowledged_closed_months: Collection[date] | None = None,
+    acknowledged_duplicates: bool = False,
 ) -> int:
     """Generate missing months for active templates and return the count.
 
@@ -373,8 +440,10 @@ def generate_missing_months(
     With ``acknowledged_closed_months`` left ``None`` (the automatic run) closed
     months are skipped and generated after reopening. A user-initiated run
     passes the acknowledged months: the run is refused, writing nothing, when
-    it would reach a closed month missing from them, and otherwise fills them
-    and logs one manual change.
+    it would reach a closed month missing from them, or generate an entry that
+    may duplicate an existing movement without ``acknowledged_duplicates``, and
+    otherwise fills them and logs one manual change. The automatic run never
+    checks for duplicates.
     """
     today = as_of or date.today()
     chosen = [
@@ -389,18 +458,28 @@ def generate_missing_months(
     closed = closed_months(session)
     affected: set[date] = set()
     if acknowledged_closed_months is not None:
+        duplicates: dict[UUID, DuplicateMatch] = {}
         for template in chosen:
+            generated = _generated_months(session, template.id)
             affected.update(
                 _closed_months_to_generate(
                     session,
                     template.start_month,
                     template.end_month,
-                    _generated_months(session, template.id),
+                    generated,
                     today,
                 )
             )
-        if unacknowledged(affected, acknowledged_closed_months):
-            raise ClosedMonthsError(tuple(sorted(affected)))
+            for match in _planned_duplicates(
+                session, _plan_of(template), generated, today
+            ):
+                duplicates[match.transaction_id] = match
+        require_acknowledgement(
+            tuple(sorted(affected)),
+            list(duplicates.values()),
+            acknowledged_closed_months=acknowledged_closed_months,
+            acknowledged_duplicates=acknowledged_duplicates,
+        )
     skipped = closed - affected
     created = 0
     for template in chosen:

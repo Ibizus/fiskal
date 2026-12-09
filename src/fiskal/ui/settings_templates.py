@@ -48,10 +48,18 @@ _ACK_KEY = "settings_template"
 
 
 def _create(spec: RecurringTemplateSpec) -> closed_months_ack.Operation:
-    def operation(session: Session, months: tuple[date, ...]) -> str:
-        created = create_template(session, spec, acknowledged_closed_months=months)
+    def operation(session: Session, ack: closed_months_ack.Acknowledgement) -> str:
+        created = create_template(
+            session,
+            spec,
+            acknowledged_closed_months=ack.months,
+            acknowledged_duplicates=ack.duplicates,
+        )
         generate_missing_months(
-            session, templates=[created], acknowledged_closed_months=months
+            session,
+            templates=[created],
+            acknowledged_closed_months=ack.months,
+            acknowledged_duplicates=ack.duplicates,
         )
         return translate("settings.template_created").format(name=created.description)
 
@@ -61,12 +69,19 @@ def _create(spec: RecurringTemplateSpec) -> closed_months_ack.Operation:
 def _update(
     template_id: UUID, spec: RecurringTemplateSpec
 ) -> closed_months_ack.Operation:
-    def operation(session: Session, months: tuple[date, ...]) -> str:
+    def operation(session: Session, ack: closed_months_ack.Acknowledgement) -> str:
         template = update_template(
-            session, template_id, spec, acknowledged_closed_months=months
+            session,
+            template_id,
+            spec,
+            acknowledged_closed_months=ack.months,
+            acknowledged_duplicates=ack.duplicates,
         )
         generate_missing_months(
-            session, templates=[template], acknowledged_closed_months=months
+            session,
+            templates=[template],
+            acknowledged_closed_months=ack.months,
+            acknowledged_duplicates=ack.duplicates,
         )
         return translate("settings.template_saved")
 
@@ -74,12 +89,19 @@ def _update(
 
 
 def _set_active(template_id: UUID, *, active: bool) -> closed_months_ack.Operation:
-    def operation(session: Session, months: tuple[date, ...]) -> str:
+    def operation(session: Session, ack: closed_months_ack.Acknowledgement) -> str:
         template = set_template_active(
-            session, template_id, active=active, acknowledged_closed_months=months
+            session,
+            template_id,
+            active=active,
+            acknowledged_closed_months=ack.months,
+            acknowledged_duplicates=ack.duplicates,
         )
         generate_missing_months(
-            session, templates=[template], acknowledged_closed_months=months
+            session,
+            templates=[template],
+            acknowledged_closed_months=ack.months,
+            acknowledged_duplicates=ack.duplicates,
         )
         return translate("settings.template_saved")
 
