@@ -9,7 +9,6 @@ after the owner confirms a warning listing it.
 
 from __future__ import annotations
 
-from datetime import date
 from uuid import UUID
 
 import streamlit as st
@@ -143,24 +142,31 @@ def _active_with_current(options: list[object], current: object | None) -> list[
 
 
 def _create(spec: ManualEntrySpec) -> closed_months_ack.Operation:
-    def operation(session: Session, months: tuple[date, ...]) -> str:
-        create_manual_entry(session, spec, acknowledged_closed_months=months)
+    def operation(session: Session, ack: closed_months_ack.Acknowledgement) -> str:
+        create_manual_entry(
+            session,
+            spec,
+            acknowledged_closed_months=ack.months,
+            acknowledged_duplicates=ack.duplicates,
+        )
         return translate("transactions.entry_created")
 
     return operation
 
 
 def _update(txn_id: UUID, spec: ManualEntrySpec) -> closed_months_ack.Operation:
-    def operation(session: Session, months: tuple[date, ...]) -> str:
-        update_manual_entry(session, txn_id, spec, acknowledged_closed_months=months)
+    def operation(session: Session, ack: closed_months_ack.Acknowledgement) -> str:
+        update_manual_entry(
+            session, txn_id, spec, acknowledged_closed_months=ack.months
+        )
         return translate("transactions.entry_saved")
 
     return operation
 
 
 def _delete(txn_id: UUID) -> closed_months_ack.Operation:
-    def operation(session: Session, months: tuple[date, ...]) -> str:
-        delete_manual_entry(session, txn_id, acknowledged_closed_months=months)
+    def operation(session: Session, ack: closed_months_ack.Acknowledgement) -> str:
+        delete_manual_entry(session, txn_id, acknowledged_closed_months=ack.months)
         return translate("transactions.entry_deleted")
 
     return operation

@@ -227,6 +227,15 @@ on the same page to change it, or tick the confirmation box and press
 **Delete entry** to remove it. A change that touches a closed month needs an
 extra confirmation; see *Closing a month*.
 
+Before a new entry is created, Fiskal looks for **possible duplicates**: movements
+in the same account with exactly the same amount and a date within 3 days
+either side of the new one. The description is not compared, because the same
+payment often reads differently on the bank statement. If there are any, a
+warning lists them and nothing is saved until you tick the confirmation and
+press **Apply anyway**; **Cancel** drops the entry. The warning never blocks
+saving for good, and when the entry also falls in a closed month, one warning
+and one confirmation cover both. Imported movements are never changed.
+
 The sign of the amount must match the type, the same way imported movements
 are signed: an expense is negative (-30.00), income and refunds are positive
 (30.00), and savings or investments may be either. The form shows this next to
@@ -269,6 +278,11 @@ movements already generated; deactivating stops generation but keeps the
 history, and reactivating catches up the months missed meanwhile. A closed
 month is skipped at start-up and needs a confirmation when you create, edit or
 reactivate a template; see *Closing a month*.
+The same duplicate check applies when you create, edit or reactivate a
+template: if any month it is about to generate matches an existing movement
+(same account and amount, date within 3 days), you see the list and confirm
+once before anything is created. The automatic catch-up when the app opens
+does not ask.
 Generated movements are marked *Template* and are fully editable on the
 Transactions page. The app remembers every month a template has generated, so
 if you delete a generated movement (for example a class that was skipped) or

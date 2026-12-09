@@ -369,11 +369,16 @@ def test_manual_entry_in_closed_month_needs_acknowledgement(session: Session) ->
     close_month(session, JAN)
 
     with pytest.raises(ClosedMonthsError) as created:
-        create_manual_entry(session, spec)
+        create_manual_entry(session, spec, acknowledged_duplicates=True)
     assert created.value.months == (JAN,)
     assert "2024-01" in created.value.message("en")
     with pytest.raises(ClosedMonthsError):
-        create_manual_entry(session, spec, acknowledged_closed_months=(FEB,))
+        create_manual_entry(
+            session,
+            spec,
+            acknowledged_closed_months=(FEB,),
+            acknowledged_duplicates=True,
+        )
     edited = ManualEntrySpec(**{**spec.__dict__, "amount_minor": EDITED_AMOUNT})
     with pytest.raises(ClosedMonthsError):
         update_manual_entry(session, entry.id, edited)
@@ -384,7 +389,9 @@ def test_manual_entry_in_closed_month_needs_acknowledgement(session: Session) ->
     assert session.execute(select(Transaction)).scalars().all() == [entry]
     assert _manual_events(session) == []
 
-    second = create_manual_entry(session, spec, acknowledged_closed_months=(JAN,))
+    second = create_manual_entry(
+        session, spec, acknowledged_closed_months=(JAN,), acknowledged_duplicates=True
+    )
     update_manual_entry(session, entry.id, edited, acknowledged_closed_months=(JAN,))
     delete_manual_entry(session, second.id, acknowledged_closed_months=(JAN,))
     session.refresh(entry)

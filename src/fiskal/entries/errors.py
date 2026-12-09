@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from fiskal.entries.duplicates import DuplicateMatch
 from fiskal.i18n import translate
 from fiskal.month_close import format_months
 
@@ -41,3 +42,20 @@ class ClosedMonthsError(EntriesError):
         """Store the affected closed months."""
         super().__init__("entries.error.month_closed", months=format_months(months))
         self.months = months
+
+
+class PossibleDuplicatesError(EntriesError):
+    """Raised when a new entry may duplicate existing movements.
+
+    ``duplicates`` lists the matching movements. ``months`` lists the closed
+    months the same change touches (possibly none), so one confirmation covers
+    both notices.
+    """
+
+    def __init__(
+        self, months: tuple[date, ...], duplicates: tuple[DuplicateMatch, ...]
+    ) -> None:
+        """Store the affected closed months and the matching movements."""
+        super().__init__("entries.error.possible_duplicates")
+        self.months = months
+        self.duplicates = duplicates
