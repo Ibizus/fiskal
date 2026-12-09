@@ -1,9 +1,11 @@
-"""Reports page: yearly summary and cost-center view.
+"""Reports page: yearly summary, cost-center and income views.
 
-Both reports reuse the Transactions catalog filters (account, category and
-cost center, each optional and multi-valued) and share one cash versus
-real-cost selector. All business logic lives in ``fiskal.reports``; this page
-only renders the results and the CSV download buttons.
+Every report reuses the Transactions catalog filters (account, category and
+cost center, each optional and multi-valued). The yearly summary and the
+cost-center view share one cash versus real-cost selector; the income view uses
+the yearly summary's year and counts income on its operation date. All business
+logic lives in ``fiskal.reports``; this page only renders the results and the
+CSV download buttons.
 """
 
 from __future__ import annotations
@@ -17,8 +19,9 @@ from fiskal.reports.cost_centers import (
     CostCenterSummary,
     build_cost_center_report,
 )
-from fiskal.reports.csv_export import cost_center_csv, yearly_summary_csv
+from fiskal.reports.csv_export import cost_center_csv, income_csv, yearly_summary_csv
 from fiskal.reports.helpers import TransactionFilter
+from fiskal.reports.income import IncomeBreakdown, income_summaries
 from fiskal.reports.views import ReportView
 from fiskal.reports.yearly_summary import (
     CategoryMonthLine,
@@ -114,7 +117,7 @@ def _savings_row(summary: YearlySummary, year: int) -> dict[str, str]:
 
 def _render_yearly_summary(
     session: Session, view: ReportView, filters: TransactionFilter
-) -> None:
+) -> int:
     st.subheader(translate("reports.yearly_summary"))
     year_options, default_year = available_years(session)
     year = st.selectbox(
@@ -127,7 +130,7 @@ def _render_yearly_summary(
     _render_exclusions(report.excluded)
     if not report.summaries:
         st.info(translate("reports.no_data"))
-        return
+        return year
     categories_by_id = {
         item.id: item for item in list_categories(session, active_only=False)
     }
@@ -152,6 +155,7 @@ def _render_yearly_summary(
         mime="text/csv",
         key="reports_yearly_csv",
     )
+    return year
 
 
 def _detail_label(cost_centers_by_id: dict, filters: TransactionFilter) -> str:
@@ -238,6 +242,45 @@ def _render_cost_center_view(
     )
 
 
+def _income_row(label: str, breakdown: IncomeBreakdown) -> dict[str, str]:
+    return {
+        translate("reports.income.holder"): label,
+        translate("reports.income.labor"): format_minor_plain(breakdown.labor_minor),
+        translate("reports.income.rental"): format_minor_plain(breakdown.rental_minor),
+        translate("reports.income.earned"): format_minor_plain(breakdown.earned_minor),
+        translate("reports.income.other"): format_minor_plain(breakdown.other_minor),
+    }
+
+
+def _render_income_view(
+    session: Session, year: int, filters: TransactionFilter
+) -> None:
+    st.subheader(translate("reports.income_view"))
+    st.caption(translate("reports.income.help").format(year=year))
+    summaries = income_summaries(session, year, filters=filters)
+    if not summaries:
+        st.info(translate("reports.no_data"))
+        return
+    for summary in summaries:
+        st.caption(summary.currency_code)
+        rows = [
+            _income_row(holder.person_name, holder.breakdown)
+            for holder in summary.holders
+        ]
+        rows.append(
+            _income_row(translate("reports.income.unattributed"), summary.unattributed)
+        )
+        rows.append(_income_row(translate("reports.total"), summary.total))
+        st.dataframe(rows, use_container_width=True, hide_index=True)
+    st.download_button(
+        translate("reports.download_csv"),
+        data=income_csv(summaries),
+        file_name=f"income-{year}.csv",
+        mime="text/csv",
+        key="reports_income_csv",
+    )
+
+
 def main() -> None:
     """Render the Reports page."""
     apply_profile_language()
@@ -250,8 +293,9 @@ def main() -> None:
             return
         view = _render_view_selector()
         filters = _render_filters(session)
-        _render_yearly_summary(session, view, filters)
+        year = _render_yearly_summary(session, view, filters)
         _render_cost_center_view(session, view, filters)
+        _render_income_view(session, year, filters)
 
 
 if __name__ == "__main__":

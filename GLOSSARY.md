@@ -179,7 +179,7 @@ _Avoid_: Salary.
 Income from renting out property, reported separately from labor income.
 
 **Other inflows**:
-Gifts, refunds, deposit returns and uncategorized inflows. They are not income:
+Gifts, refunds and deposit returns. They are not income:
 they only help the cash balance and never count in earned income.
 
 **Attributed / unattributed**:

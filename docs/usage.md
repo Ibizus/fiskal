@@ -89,7 +89,7 @@ The working pages:
   new ones. An item still assigned by an active rule cannot be deactivated
   until the rule is changed. Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
-- **Reports** — the yearly summary and the cost-center view, with a cash
+- **Reports** — the yearly summary, cost-center and income views, with a cash
   versus real-cost selector, the Transactions filters and CSV export; see
   *Reports* below.
 - **Language** — the sidebar selector switches the interface between English
@@ -474,6 +474,7 @@ ready:
 from fiskal.reports.income import (
     earned_income_minor,
     income_by_holder,
+    income_summaries,
     labor_income_minor,
     other_inflows_minor,
     rental_income_minor,
@@ -486,9 +487,12 @@ Only work (including benefits) and rental are income. Income is split into
 labor income (work plus benefits), rental income and other inflows (gifts and
 one-offs). Earned income is labor plus rental; other inflows are not income and
 only help the cash balance, so they never count in earned income. All amounts
-are integer minor units. Income without a category, or in a category without an
-income source, counts as other inflows. Rental income is not split by property
-share; use the Transactions filters instead.
+are integer minor units. Income in a category without an income source counts
+as other inflows. Like the yearly summary, the helpers leave out pending and
+unclassified movements. `income_by_holder`, `unattributed_income`,
+`total_income` and `income_summaries` accept an optional year and the shared
+report filters, and `income_summaries` keeps each currency apart. Rental income
+is not split by property share; use the Transactions filters instead.
 
 An existing profile is not migrated: seeding adds the new work, benefit, rental
 and other income categories next to the old single income category, which
@@ -498,11 +502,12 @@ its source yourself.
 
 ## Reports
 
-The **Reports** page holds the first two reports: the **yearly summary** and
-the **cost-center view**. Both share the same account, category and cost
-center filters as the Transactions page (several values each, empty means no
-restriction), plus a period for the cost-center view. Every report has a
-**View** selector with two ways of looking at the same data:
+The **Reports** page holds the **yearly summary**, the **cost-center view** and
+the **income view** (described below). All three share the same account,
+category and cost center filters as the Transactions page (several values each, empty means no
+restriction), plus a year for the yearly summary and the income view and a
+period for the cost-center view. The yearly summary and the cost-center view
+have a **View** selector with two ways of looking at the same data:
 
 - **Cash** puts every movement on the date it was paid.
 - **Real cost** spreads a prorated movement evenly across the calendar months
@@ -568,9 +573,19 @@ community fees, repairs, insurance and property tax as expenses, and income
 plus expenses as the balance. The overview below lists *Flat A*, *Personal*
 and *Household* side by side so you can compare them.
 
+### Income view
+
+The income view lists income per holder, then unattributed income and a total.
+Each row splits into labor (work plus benefits), rental, earned (labor plus
+rental) and other inflows, which are not earned income. It covers the year
+chosen for the yearly summary, placing each movement on its operation date, and
+the account, category and cost center filters apply to it; the Cash/Real cost
+selector does not. Like the yearly summary it leaves out pending and
+unclassified movements, and each currency is shown in its own table.
+
 ### CSV export
 
-Both reports have a **Download CSV** button that downloads what is shown,
+All three reports have a **Download CSV** button that downloads what is shown,
 respecting the chosen filters and view. The cost-center CSV holds the overview,
 one row per cost center and currency, so like the overview it lists every cost
 center whatever the cost center filter. Amounts are plain decimals with

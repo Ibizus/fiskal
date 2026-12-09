@@ -347,5 +347,13 @@
   "reports.download_csv": "Download CSV",
   "reports.no_cost_center": "No cost center",
   "reports.all_cost_centers": "All cost centers",
-  "reports.selected_cost_centers": "Selected cost centers"
+  "reports.selected_cost_centers": "Selected cost centers",
+  "reports.income_view": "Income view",
+  "reports.income.help": "Income in {year} by operation date, split into labor (work and benefits), rental, earned (labor plus rental) and other inflows. The account, category and cost center filters apply; pending and unclassified movements are left out, and each currency is shown separately. The view selector does not apply.",
+  "reports.income.holder": "Holder",
+  "reports.income.labor": "Labor",
+  "reports.income.rental": "Rental",
+  "reports.income.earned": "Earned",
+  "reports.income.other": "Other inflows",
+  "reports.income.unattributed": "Unattributed"
 }

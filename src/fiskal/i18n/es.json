@@ -347,5 +347,13 @@
   "reports.download_csv": "Descargar CSV",
   "reports.no_cost_center": "Sin centro de coste",
   "reports.all_cost_centers": "Todos los centros de coste",
-  "reports.selected_cost_centers": "Centros de coste seleccionados"
+  "reports.selected_cost_centers": "Centros de coste seleccionados",
+  "reports.income_view": "Vista de ingresos",
+  "reports.income.help": "Ingresos de {year} por fecha de operación, divididos en trabajo (nómina y prestaciones), alquiler, ganados (trabajo más alquiler) y otras entradas. Se aplican los filtros de cuenta, categoría y centro de coste; los movimientos pendientes y sin clasificar se excluyen, y cada moneda se muestra por separado. El selector de vista no se aplica.",
+  "reports.income.holder": "Titular",
+  "reports.income.labor": "Trabajo",
+  "reports.income.rental": "Alquiler",
+  "reports.income.earned": "Ganados",
+  "reports.income.other": "Otras entradas",
+  "reports.income.unattributed": "Sin atribuir"
 }

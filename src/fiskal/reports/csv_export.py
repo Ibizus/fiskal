@@ -1,4 +1,4 @@
-"""CSV export for the yearly summary and cost-center view.
+"""CSV export for the yearly summary, cost-center and income views.
 
 The text is built with English headers and plain decimal amounts so the file is
 locale-independent. Each row carries its currency in its own column. Amounts
@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from fiskal.db.models import Category, CostCenter
 from fiskal.i18n import translate
 from fiskal.reports.cost_centers import CostCenterReport
+from fiskal.reports.income import IncomeBreakdown, IncomeSummary
 from fiskal.reports.yearly_summary import YearlyReport
 
 _ENGLISH = "en"
@@ -130,4 +131,34 @@ def cost_center_csv(session: Session, report: CostCenterReport) -> str:
                     format_decimal(line.balance_minor),
                 ]
             )
+    return buffer.getvalue()
+
+
+def _income_row(label: str, currency: str, breakdown: IncomeBreakdown) -> list[str]:
+    return [
+        label,
+        currency,
+        format_decimal(breakdown.labor_minor),
+        format_decimal(breakdown.rental_minor),
+        format_decimal(breakdown.earned_minor),
+        format_decimal(breakdown.other_minor),
+    ]
+
+
+def income_csv(summaries: tuple[IncomeSummary, ...]) -> str:
+    """Build the income view CSV text for ``summaries``.
+
+    Each currency gets one row per holder, then unattributed and total rows.
+    """
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        ["Holder", "Currency", "Labor", "Rental", "Earned", "Other inflows"]
+    )
+    for summary in summaries:
+        currency = summary.currency_code
+        for holder in summary.holders:
+            writer.writerow(_income_row(holder.person_name, currency, holder.breakdown))
+        writer.writerow(_income_row("Unattributed", currency, summary.unattributed))
+        writer.writerow(_income_row("Total", currency, summary.total))
     return buffer.getvalue()
