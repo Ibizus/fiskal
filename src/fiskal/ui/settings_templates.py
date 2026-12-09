@@ -28,7 +28,7 @@ from fiskal.entries import (
 )
 from fiskal.i18n import translate
 from fiskal.services import list_accounts, list_categories, list_cost_centers
-from fiskal.ui import closed_months_ack
+from fiskal.ui import closed_months_ack, settings_create
 from fiskal.ui.forms import (
     FormValueError,
     format_optional_amount,
@@ -61,6 +61,7 @@ def _create(spec: RecurringTemplateSpec) -> closed_months_ack.Operation:
             acknowledged_closed_months=ack.months,
             acknowledged_duplicates=ack.duplicates,
         )
+        settings_create.close(_CREATE_KEY)
         return translate("settings.template_created").format(name=created.description)
 
     return operation
@@ -248,7 +249,23 @@ def _read_spec(
     )
 
 
+_CREATE_KEY = "settings_template_create"
+
+
 def _render_create(
+    session: Session,
+    accounts: list[Account],
+    categories: list[Category],
+    cost_centers: list[CostCenter],
+) -> None:
+    settings_create.render(
+        _CREATE_KEY,
+        translate("settings.template_create"),
+        lambda: _create_form(session, accounts, categories, cost_centers),
+    )
+
+
+def _create_form(
     session: Session,
     accounts: list[Account],
     categories: list[Category],

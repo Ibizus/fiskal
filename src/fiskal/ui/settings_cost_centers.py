@@ -16,6 +16,7 @@ from fiskal.classification import (
 from fiskal.db.models import CostCenter
 from fiskal.i18n import translate
 from fiskal.services import list_cost_centers
+from fiskal.ui import settings_create
 from fiskal.ui.labels import (
     cost_center_label,
     description_text,
@@ -25,8 +26,18 @@ from fiskal.ui.labels import (
 from fiskal.ui.messages import flash
 from fiskal.ui.settings_delete import render_delete
 
+_CREATE_KEY = "settings_cost_center_create"
+
 
 def _render_create(session: Session) -> None:
+    settings_create.render(
+        _CREATE_KEY,
+        translate("settings.cost_center_create"),
+        lambda: _create_form(session),
+    )
+
+
+def _create_form(session: Session) -> None:
     with st.form("settings_cost_center_create", clear_on_submit=True):
         name = st.text_input(translate("settings.name"))
         description = st.text_area(
@@ -45,6 +56,7 @@ def _render_create(session: Session) -> None:
     except CatalogError as exc:
         st.error(exc.message())
         return
+    settings_create.close(_CREATE_KEY)
     flash(
         "success",
         translate("settings.cost_center_created").format(

@@ -323,6 +323,7 @@ def test_ui_template_range_warns_before_creating(isolated_profile: Path) -> None
     )
     app = AppTest.from_file(str(PAGES / "4_Settings.py")).run()
     app.radio(key="settings_section").set_value("templates").run()
+    app.button(key="settings_template_create_toggle").click().run()
     app.text_input(key="settings_template_create_description").input("Classes")
     app.text_input(key="settings_template_create_amount").input("-12.50")
     app.text_input(key="settings_template_create_day").input("10")
