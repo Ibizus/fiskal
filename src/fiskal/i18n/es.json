@@ -249,7 +249,7 @@
   "settings.error.proration_months_positive": "Los meses de prorrateo deben ser un número positivo.",
   "settings.inactive": "inactivo",
   "settings.income_source": "Origen del ingreso",
-  "settings.income_source_help": "Solo se usa en las categorías de ingresos.",
+  "settings.income_source_help": "Solo aparece cuando el tipo es Ingreso. Agrupa los ingresos en los informes, por ejemplo ingresos laborales o por alquiler.",
   "settings.invalid_number": "Introduce un número válido.",
   "settings.kind": "Tipo",
   "settings.kind.expense": "Gasto",

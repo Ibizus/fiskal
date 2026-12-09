@@ -77,7 +77,10 @@ The working pages:
   its kind (income or expense), fixed or variable, the income source for
   income categories (work, benefit, rental, other), the default proration
   months and where that proration starts (payment month or calendar year);
-  deactivate and reactivate it. Default items show a short description
+  deactivate and reactivate it. The **Income source** field groups income in
+  the reports (for example labor versus rental income); it appears only while
+  the kind is *Income*, and a category saved with any other kind never keeps an
+  income source. Default items show a short description
   of what they are for. Cost centers and categories have an optional
   **Description** when you create or edit them. Use it to say what belongs
   there (for example "fuel" for a transport category, or "electricity, water

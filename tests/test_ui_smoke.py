@@ -907,7 +907,7 @@ def test_settings_edits_category_description(isolated_profile: Path) -> None:
             select(Category).where(Category.name_key == "category.food")
         ).scalar_one()
     app.text_area(key=f"settings_cat_{seeded.id}_description").input("Only groceries")
-    app.button(key=f"FormSubmitter:settings_cat_{seeded.id}_edit-Save").click().run()
+    app.button(key=f"settings_cat_{seeded.id}_save").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     with factory() as session:
@@ -1415,3 +1415,36 @@ def test_settings_template_form_is_collapsed_by_default(
     keys = [b.key for b in app.button]
     assert "settings_template_create_toggle" in keys
     assert "settings_template_create_submit" not in keys
+
+
+def test_settings_income_source_only_for_income_kind(isolated_profile: Path) -> None:
+    """The income source field follows the selected kind in the create form."""
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    _open_section(app, "categories")
+    app.button(key="settings_category_create_toggle").click().run()
+
+    app.selectbox(key="settings_category_create_kind").select("income").run()
+    assert [s.key for s in app.selectbox if s.key == "settings_category_create_source"]
+
+    app.selectbox(key="settings_category_create_kind").select("expense").run()
+    assert not [
+        s.key for s in app.selectbox if s.key == "settings_category_create_source"
+    ]
+    assert not app.exception, f"App raised an exception: {app.exception}"
+
+
+def test_settings_edit_hides_income_source_for_expense(
+    isolated_profile: Path,
+) -> None:
+    """Editing: income categories show the field, expense categories do not."""
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    _open_section(app, "categories")
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        categories = list_categories(session)
+        income = next(c for c in categories if c.kind == "income")
+        expense = next(c for c in categories if c.kind == "expense")
+        income_id, expense_id = income.id, expense.id
+    keys = [s.key for s in app.selectbox]
+    assert f"settings_cat_{income_id}_source" in keys
+    assert f"settings_cat_{expense_id}_source" not in keys

@@ -249,7 +249,7 @@
   "settings.error.proration_months_positive": "The proration months must be a positive number.",
   "settings.inactive": "inactive",
   "settings.income_source": "Income source",
-  "settings.income_source_help": "Only used for income categories.",
+  "settings.income_source_help": "Shown only when the kind is Income. It groups income in reports, such as labor income or rental income.",
   "settings.invalid_number": "Enter a valid number.",
   "settings.kind": "Kind",
   "settings.kind.expense": "Expense",
