@@ -371,7 +371,7 @@
   "settings.deleted": "Eliminado.",
   "settings.rule_deleted": "Regla eliminada. Los movimientos pendientes se reclasificaron; los validados conservan su clasificación.",
   "settings.delete_rule_help": "Eliminar borra la regla definitivamente; desactívala si quieres conservarla.",
-  "settings.delete_in_use": "En uso por {count} registro(s) (movimientos, reglas, plantillas o cuentas): solo se puede desactivar. Reasígnalos antes para poder eliminarlo.",
+  "settings.delete_in_use": "En uso por {count} registro(s): solo se puede desactivar. Reasígnalos antes para poder eliminarlo.",
   "settings.error.cost_center_in_use": "Este centro de coste lo usan {count} registro(s); solo se puede desactivar. Reasígnalos antes para poder eliminarlo.",
-  "settings.error.category_in_use": "Esta categoría la usan {count} registro(s); solo se puede desactivar. Reasígnala antes para poder eliminarla."
+  "settings.error.category_in_use": "Esta categoría la usan {count} registro(s); solo se puede desactivar. Reasígnalos antes para poder eliminarla."
 }
