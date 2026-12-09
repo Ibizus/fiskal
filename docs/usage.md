@@ -224,7 +224,8 @@ then choose the account, date, description, amount, type, category, cost
 center and an optional note, and press **Create entry**. Manual entries are
 created validated and are fully editable; choose one in **Edit a movement**
 on the same page to change it, or tick the confirmation box and press
-**Delete entry** to remove it.
+**Delete entry** to remove it. A change that touches a closed month needs an
+extra confirmation; see *Closing a month*.
 
 The sign of the amount must match the type, the same way imported movements
 are signed: an expense is negative (-30.00), income and refunds are positive
@@ -265,7 +266,9 @@ once on the configured day; a day such as 31 falls on the last day of shorter
 months. A start month in the past therefore creates all the past months at
 once. Editing a template changes only future months and never rewrites
 movements already generated; deactivating stops generation but keeps the
-history, and reactivating catches up the months missed meanwhile.
+history, and reactivating catches up the months missed meanwhile. A closed
+month is skipped at start-up and needs a confirmation when you create, edit or
+reactivate a template; see *Closing a month*.
 Generated movements are marked *Template* and are fully editable on the
 Transactions page. The app remembers every month a template has generated, so
 if you delete a generated movement (for example a class that was skipped) or
@@ -465,7 +468,8 @@ the movements that rule had validated automatically. **Return only some
 movements** returns selected movements of the group and leaves the rule alone.
 A movement changed after the group was validated, for example by an explicit
 reapply of rules over validated history, is left as it is and reported. This is
-a safety net for a mistake in a large group, not a transaction editor.
+a safety net for a mistake in a large group, not a transaction editor. Both
+actions are refused while any affected movement is in a closed month.
 
 ## Classification
 
