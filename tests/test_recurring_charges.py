@@ -141,6 +141,31 @@ def test_off_cycle_charge_is_skipped() -> None:
     assert found.last_increase is None
 
 
+def test_stray_purchase_after_a_charge_is_not_an_increase() -> None:
+    """A one-off purchase just after a charge does not replace the charge."""
+    stray = Occurrence(date(2024, 4, 8), 5_000)
+    found = detect_recurrence([*_monthly([PRICE] * 4), stray])
+    assert found is not None
+    assert found.last == Occurrence(date(2024, 4, 5), PRICE)
+    assert found.last_increase is None
+    assert stray not in found.occurrences
+
+
+def test_switch_from_monthly_to_annual_billing() -> None:
+    """Long monthly history does not hide a current annual charge."""
+    monthly = [
+        Occurrence(date(2022 + i // 12, 1 + i % 12, 5), PRICE) for i in range(24)
+    ]
+    annual = [
+        Occurrence(date(2024, 1, 5), 10_000),
+        Occurrence(date(2025, 1, 5), 10_000),
+    ]
+    found = detect_recurrence(monthly + annual)
+    assert found is not None
+    assert found.interval is Interval.ANNUAL
+    assert found.last == annual[-1]
+
+
 def _charge(session: Session, account, day: date, amount: int = PRICE, **kw):
     return _transaction(
         session,
