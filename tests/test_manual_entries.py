@@ -22,6 +22,7 @@ from fiskal.entries import (
     delete_manual_entry,
     is_fully_editable,
     list_editable_entries,
+    update_imported_note,
     update_manual_entry,
 )
 from tests.support.factories import _account, _category, _cost_center, _transaction
@@ -293,3 +294,31 @@ def test_update_manual_entry_rejects_sign_mismatch(session: Session) -> None:
     assert exc.value.key == "entries.error.amount_must_be_negative"
     session.refresh(txn)
     assert txn.amount_minor == -1234  # noqa: PLR2004
+
+
+def test_update_imported_note_sets_and_clears_note_only(session: Session) -> None:
+    """Setting and clearing the note leaves bank data and status alone."""
+    account = _account(session)
+    txn = _transaction(session, account=account, status=TransactionStatus.VALIDATED)
+    before = (txn.amount_minor, txn.original_description, txn.status)
+
+    update_imported_note(session, txn.id, "  Shared dinner  ")
+    assert txn.note == "Shared dinner"
+    assert (txn.amount_minor, txn.original_description, txn.status) == before
+
+    update_imported_note(session, txn.id, "   ")
+    assert txn.note is None
+
+
+def test_update_imported_note_refuses_manual_and_long_notes(session: Session) -> None:
+    """Manual rows, overlong notes and unknown ids are refused."""
+    account = _account(session)
+    category = _category(session, kind=CategoryKind.EXPENSE)
+    manual = create_manual_entry(session, _spec(account, category))
+    with pytest.raises(EntriesError):
+        update_imported_note(session, manual.id, "x")
+    imported = _transaction(session, account=account)
+    with pytest.raises(EntriesError):
+        update_imported_note(session, imported.id, "x" * 1001)
+    with pytest.raises(EntriesError):
+        update_imported_note(session, uuid4(), "x")

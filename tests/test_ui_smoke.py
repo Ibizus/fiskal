@@ -1273,3 +1273,88 @@ def _category_position(profile: Path, kind: CategoryKind) -> int:
     with factory() as session:
         categories = list_categories(session)
     return next(i for i, c in enumerate(categories) if c.kind == kind.value)
+
+
+def test_transactions_edits_imported_note(isolated_profile: Path) -> None:
+    """An imported movement's note can be edited; its bank data stays intact."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = _account(session)
+        txn = _transaction(session, account=account, status=TransactionStatus.VALIDATED)
+        txn_id = txn.id
+        description = txn.original_description
+        amount = txn.amount_minor
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.text_area(key=f"edit_imported_{txn_id}_note").input("Paid by card")
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Movement saved." in [s.value for s in app.success]
+    with factory() as session:
+        stored = session.get(Transaction, txn_id)
+        assert stored.note == "Paid by card"
+        assert stored.original_description == description
+        assert stored.amount_minor == amount
+
+
+def test_transactions_note_only_save_keeps_pending_row_unclassified(
+    isolated_profile: Path,
+) -> None:
+    """A pending uncategorized movement takes a note without being validated."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.text_area(key=f"edit_imported_{txn_id}_note").input("Ask the bank")
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Movement saved." in [s.value for s in app.success]
+    stored = _stored(isolated_profile, txn_id)
+    assert stored.note == "Ask the bank"
+    assert stored.status == TransactionStatus.PENDING.value
+    assert stored.category_id is None
+
+
+def test_transactions_note_only_save_keeps_rule_validation(
+    isolated_profile: Path,
+) -> None:
+    """A note-only save leaves a rule-validated movement following its rule."""
+    txn_id = _seed_rule_validated(isolated_profile)
+    before = _stored(isolated_profile, txn_id)
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.text_area(key=f"edit_imported_{txn_id}_note").input("Monthly fee")
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Movement saved." in [s.value for s in app.success]
+    stored = _stored(isolated_profile, txn_id)
+    assert stored.note == "Monthly fee"
+    assert stored.validated_by_rule is True
+    assert stored.status == before.status
+    assert stored.origin == before.origin
+    assert stored.rule_id == before.rule_id
+    assert stored.category_id == before.category_id
+
+
+def test_transactions_locks_classification_right_after_validating(
+    isolated_profile: Path,
+) -> None:
+    """The rerun after Save and validate shows the row locked to note-only."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    position = _category_position(isolated_profile, CategoryKind.EXPENSE)
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.selectbox(key=f"edit_imported_{txn_id}_category").select_index(position + 1)
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Movement saved." in [s.value for s in app.success]
+    assert _stored(isolated_profile, txn_id).status == (
+        TransactionStatus.VALIDATED.value
+    )
+    keys = {box.key for box in app.selectbox}
+    assert f"edit_imported_{txn_id}_category" not in keys
+    assert f"edit_imported_{txn_id}_type" not in keys
