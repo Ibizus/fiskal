@@ -27,6 +27,7 @@ from fiskal.domain.enums import (
     TransactionType,
 )
 from fiskal.importers.base import (
+    ClosedMonthImportError,
     ImportedTransaction,
     Importer,
     ImporterError,
@@ -37,7 +38,7 @@ from fiskal.importers.base import (
     build_match_key,
     field_values,
 )
-from fiskal.month_close import closed_month_of
+from fiskal.month_close import closed_month_of, closed_months_among
 
 # Imported movements are unclassified, so origin only holds a placeholder. It
 # means something once category_id is set; classification keys off category_id.
@@ -155,14 +156,11 @@ def import_statement(
         new_transactions.append(txn)
         existing_identity_keys.add(txn.identity_key)
 
-    closed_month = closed_month_of(
+    closed = closed_months_among(
         session, [new_txn.operation_date for new_txn in new_transactions]
     )
-    if closed_month is not None:
-        raise ImporterError(
-            f"the statement adds movements to the closed month {closed_month:%Y-%m}; "
-            "reopen it to import them"
-        )
+    if closed:
+        raise ClosedMonthImportError(closed)
 
     imported = [existing_txn for existing_txn in existing if not existing_txn.is_manual]
     continuity_ok = _check_continuity(imported, transactions, warnings)

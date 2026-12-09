@@ -102,6 +102,24 @@ class ImporterError(Exception):
     """
 
 
+class ClosedMonthImportError(ImporterError):
+    """Raised when a statement adds movements to closed months.
+
+    Carries every closed month, oldest first, so the interface can show the
+    refusal in the owner's language; ``str()`` stays an English message for
+    logs and tests.
+    """
+
+    def __init__(self, months: tuple[date, ...]) -> None:
+        """Store the closed months the statement would change."""
+        listed = ", ".join(f"{month:%Y-%m}" for month in months)
+        super().__init__(
+            f"the statement adds movements to the closed months {listed}; "
+            "reopen them to import it"
+        )
+        self.months = months
+
+
 class ImportRevertError(Exception):
     """Raised when a whole import cannot be reverted."""
 

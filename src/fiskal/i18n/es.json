@@ -126,6 +126,7 @@
   "import.classified_history": "Clasificados por historial",
   "import.classified_rule": "Clasificados por regla",
   "import.duplicate": "Ya cargados",
+  "import.error.month_closed": "Este extracto añade movimientos a los meses cerrados {months}. Reábrelos en la página Cierre de mes para importarlo.",
   "import.first_date": "Primera fecha de movimiento",
   "import.import_button": "Importar extracto",
   "import.last_date": "Última fecha de movimiento",
