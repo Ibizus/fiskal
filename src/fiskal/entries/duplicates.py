@@ -38,14 +38,12 @@ def find_possible_duplicates(
     account_id: UUID,
     operation_date: date,
     amount_minor: int,
-    exclude_ids: frozenset[UUID] = frozenset(),
 ) -> list[DuplicateMatch]:
     """Return the movements that may duplicate a new entry, oldest first.
 
     Matches share ``account_id`` and ``amount_minor`` exactly and fall within
     :data:`DUPLICATE_WINDOW_DAYS` days either side of ``operation_date``,
-    edges included. Descriptions are ignored. ``exclude_ids`` leaves out
-    movements that are not duplicates, such as the entry being edited.
+    edges included. Descriptions are ignored.
     """
     window = timedelta(days=DUPLICATE_WINDOW_DAYS)
     statement = (
@@ -66,5 +64,4 @@ def find_possible_duplicates(
             amount_minor=txn.amount_minor,
         )
         for txn in session.execute(statement).scalars()
-        if txn.id not in exclude_ids
     ]
