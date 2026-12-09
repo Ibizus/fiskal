@@ -720,7 +720,7 @@ def test_upgrade_populated_profile_from_previous_revision(tmp_path: Path) -> Non
     _run_alembic(db_path, "upgrade", "head")
 
     current = _run_alembic(db_path, "current")
-    assert "93316a18c876 (head)" in current.stdout
+    assert "a9c3e5b7d201 (head)" in current.stdout
     _run_alembic(db_path, "check")
     with make_engine(f"sqlite:///{db_path}").connect() as connection:
         rule_category = connection.exec_driver_sql(
@@ -762,7 +762,7 @@ def test_downgrade_without_rule_validated_rows_drops_marker(tmp_path: Path) -> N
     _run_alembic(db_path, "downgrade", "-1")
     _run_alembic(db_path, "upgrade", "head")
 
-    assert "93316a18c876 (head)" in _run_alembic(db_path, "current").stdout
+    assert "a9c3e5b7d201 (head)" in _run_alembic(db_path, "current").stdout
     _run_alembic(db_path, "check")
 
 
@@ -1058,3 +1058,66 @@ def test_proration_anchor_downgrade_with_calendar_year_is_refused(
     assert "calendar-year proration anchor" in result.stderr
     current = _run_alembic(db_path, "current")
     assert _PRORATION_ANCHOR_REVISION in current.stdout
+
+
+_MONTH_CLOSE_REVISION = "a9c3e5b7d201"
+_BEFORE_MONTH_CLOSE_REVISION = "93316a18c876"
+
+
+def test_month_close_migration_round_trip(tmp_path: Path) -> None:
+    """The month-close tables appear on upgrade and drop cleanly when empty."""
+    db_path = tmp_path / "month-close.db"
+    _run_alembic(db_path, "upgrade", "head")
+    assert {"closed_months", "month_close_events"} <= _table_names(db_path)
+
+    _run_alembic(db_path, "downgrade", _BEFORE_MONTH_CLOSE_REVISION)
+    assert not {"closed_months", "month_close_events"} & _table_names(db_path)
+
+    _run_alembic(db_path, "upgrade", "head")
+    _run_alembic(db_path, "check")
+
+
+def test_month_close_downgrade_with_closed_month_is_refused(tmp_path: Path) -> None:
+    """Downgrading cannot discard a closed month or the reopen history."""
+    db_path = tmp_path / "month-close-guard.db"
+    _run_alembic(db_path, "upgrade", "head")
+    with make_engine(f"sqlite:///{db_path}").begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO closed_months (month, closed_at) "
+            "VALUES ('2024-01-01', '2024-02-01 00:00:00')"
+        )
+
+    result = _run_alembic(
+        db_path, "downgrade", _BEFORE_MONTH_CLOSE_REVISION, check=False
+    )
+
+    assert result.returncode != 0
+    assert "closed months" in result.stderr
+    assert _MONTH_CLOSE_REVISION in _run_alembic(db_path, "current").stdout
+
+
+def test_month_close_log_accepts_manual_change_with_months(tmp_path: Path) -> None:
+    """The migrated log stores a manual change with its months, nothing else."""
+    db_path = tmp_path / "month-close-manual.db"
+    _run_alembic(db_path, "upgrade", "head")
+    insert = (
+        "INSERT INTO month_close_events (id, month, action, months, occurred_at) "
+        "VALUES (?, '2024-01-01', ?, '2024-01, 2024-02', '2024-03-01 00:00:00')"
+    )
+    with make_engine(f"sqlite:///{db_path}").begin() as connection:
+        connection.exec_driver_sql(insert, ("a" * 32, "manual"))
+    with (
+        pytest.raises(IntegrityError),
+        make_engine(f"sqlite:///{db_path}").begin() as connection,
+    ):
+        connection.exec_driver_sql(insert, ("b" * 32, "edited"))
+    with make_engine(f"sqlite:///{db_path}").connect() as connection:
+        rows = connection.exec_driver_sql(
+            "SELECT action, months FROM month_close_events"
+        ).all()
+    assert rows == [("manual", "2024-01, 2024-02")]
+
+    result = _run_alembic(
+        db_path, "downgrade", _BEFORE_MONTH_CLOSE_REVISION, check=False
+    )
+    assert result.returncode != 0

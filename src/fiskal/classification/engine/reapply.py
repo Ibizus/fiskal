@@ -16,6 +16,7 @@ from fiskal.classification.engine.rule_cascade import (
 )
 from fiskal.db.models import Rule, Transaction
 from fiskal.domain.enums import ClassificationOrigin, TransactionStatus
+from fiskal.month_close import closed_months, month_start
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,8 @@ def preview_reapply_validated(session: Session) -> list[ReapplyChange]:
             )
         ).scalars()
     )
+    closed = closed_months(session)
+    validated = [t for t in validated if month_start(t.operation_date) not in closed]
     rules = sorted_active_rules(session)
     changes: list[ReapplyChange] = []
     for txn in validated:
@@ -82,8 +85,10 @@ def preview_reapply_validated(session: Session) -> list[ReapplyChange]:
 def apply_reapply_validated(session: Session, changes: Sequence[ReapplyChange]) -> None:
     """Apply a previously computed reapply preview to validated transactions.
 
-    Each change is applied only while its transaction is still validated.
+    Each change is applied only while its transaction is still validated and
+    its month is open.
     """
+    closed = closed_months(session)
     by_rule: dict[UUID, list[ReapplyChange]] = {}
     for change in changes:
         by_rule.setdefault(change.rule_id, []).append(change)
@@ -95,6 +100,8 @@ def apply_reapply_validated(session: Session, changes: Sequence[ReapplyChange]) 
         for change in rule_changes:
             txn = session.get(Transaction, change.transaction_id)
             if txn is None or txn.status != TransactionStatus.VALIDATED.value:
+                continue
+            if month_start(txn.operation_date) in closed:
                 continue
             txn.transaction_type = change.transaction_type
             txn.category_id = change.category_id

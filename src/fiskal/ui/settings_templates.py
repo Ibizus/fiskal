@@ -3,12 +3,15 @@
 A template generates one transaction per month for movements that never pass
 through the bank. Editing a template only changes future months; generated
 transactions are never rewritten. Deactivating stops generation but keeps the
-history. Templates are never deleted.
+history. Templates are never deleted. Creating, editing or reactivating a
+template whose months reach a closed month is applied only after the owner
+confirms a warning listing those months.
 """
 
 from __future__ import annotations
 
 from datetime import date
+from uuid import UUID
 
 import streamlit as st
 from sqlalchemy.orm import Session
@@ -16,7 +19,6 @@ from sqlalchemy.orm import Session
 from fiskal.db.models import Account, Category, CostCenter, RecurringTemplate
 from fiskal.entries import (
     ENTRY_TYPES,
-    EntriesError,
     RecurringTemplateSpec,
     create_template,
     generate_missing_months,
@@ -26,6 +28,7 @@ from fiskal.entries import (
 )
 from fiskal.i18n import translate
 from fiskal.services import list_accounts, list_categories, list_cost_centers
+from fiskal.ui import closed_months_ack
 from fiskal.ui.forms import (
     FormValueError,
     format_optional_amount,
@@ -39,9 +42,48 @@ from fiskal.ui.labels import (
     status_marker,
     transaction_type_label,
 )
-from fiskal.ui.messages import flash
 
 _TYPES = [entry_type.value for entry_type in ENTRY_TYPES]
+_ACK_KEY = "settings_template"
+
+
+def _create(spec: RecurringTemplateSpec) -> closed_months_ack.Operation:
+    def operation(session: Session, months: tuple[date, ...]) -> str:
+        created = create_template(session, spec, acknowledged_closed_months=months)
+        generate_missing_months(
+            session, templates=[created], acknowledged_closed_months=months
+        )
+        return translate("settings.template_created").format(name=created.description)
+
+    return operation
+
+
+def _update(
+    template_id: UUID, spec: RecurringTemplateSpec
+) -> closed_months_ack.Operation:
+    def operation(session: Session, months: tuple[date, ...]) -> str:
+        template = update_template(
+            session, template_id, spec, acknowledged_closed_months=months
+        )
+        generate_missing_months(
+            session, templates=[template], acknowledged_closed_months=months
+        )
+        return translate("settings.template_saved")
+
+    return operation
+
+
+def _set_active(template_id: UUID, *, active: bool) -> closed_months_ack.Operation:
+    def operation(session: Session, months: tuple[date, ...]) -> str:
+        template = set_template_active(
+            session, template_id, active=active, acknowledged_closed_months=months
+        )
+        generate_missing_months(
+            session, templates=[template], acknowledged_closed_months=months
+        )
+        return translate("settings.template_saved")
+
+    return operation
 
 
 def _index(options: list[object], value: object | None) -> int:
@@ -204,17 +246,7 @@ def _render_create(
         )
     if not submitted or spec is None:
         return
-    try:
-        created = create_template(session, spec)
-        generate_missing_months(session, templates=[created])
-    except EntriesError as exc:
-        st.error(exc.message())
-        return
-    flash(
-        "success",
-        translate("settings.template_created").format(name=created.description),
-    )
-    st.rerun()
+    closed_months_ack.attempt(session, _ACK_KEY, _create(spec))
 
 
 def _render_item(
@@ -257,25 +289,21 @@ def _render_item(
             ),
             key=f"{key}_toggle",
         )
-    try:
-        if saved and spec is not None:
-            update_template(session, template.id, spec)
-            generate_missing_months(session, templates=[template])
-            flash("success", translate("settings.template_saved"))
-            st.rerun()
-        if toggled:
-            set_template_active(session, template.id, active=not template.is_active)
-            generate_missing_months(session, templates=[template])
-            flash("success", translate("settings.template_saved"))
-            st.rerun()
-    except EntriesError as exc:
-        st.error(exc.message())
+    if saved and spec is not None:
+        closed_months_ack.attempt(session, _ACK_KEY, _update(template.id, spec))
+    if toggled:
+        closed_months_ack.attempt(
+            session,
+            _ACK_KEY,
+            _set_active(template.id, active=not template.is_active),
+        )
 
 
 def render_templates(session: Session) -> None:
     """Render the recurring template management section."""
     st.caption(translate("settings.templates_intro"))
     st.warning(translate("settings.template_warning"))
+    closed_months_ack.render(session, _ACK_KEY)
     accounts = list_accounts(session)
     categories = list_categories(session)
     cost_centers = list_cost_centers(session)

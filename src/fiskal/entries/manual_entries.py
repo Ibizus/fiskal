@@ -8,6 +8,7 @@ edit and delete paths serve both; imported bank data stays immutable (ADR 0007).
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 from uuid import UUID, uuid4
@@ -22,7 +23,12 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
-from fiskal.entries.errors import EntriesError
+from fiskal.entries.errors import ClosedMonthsError, EntriesError
+from fiskal.month_close import (
+    closed_months_among,
+    record_manual_change,
+    unacknowledged,
+)
 
 MAX_DESCRIPTION_LENGTH = 500
 MAX_NOTE_LENGTH = 1000
@@ -159,12 +165,35 @@ def _check_classification(
     return type_enum
 
 
-def create_manual_entry(session: Session, spec: ManualEntrySpec) -> Transaction:
+def acknowledge_closed_months(
+    session: Session, days: Collection[date], acknowledged: Collection[date]
+) -> tuple[date, ...]:
+    """Return the closed months that ``days`` fall in, once all are acknowledged.
+
+    Raise :class:`ClosedMonthsError` listing them when any is missing from
+    ``acknowledged``, before anything is written.
+    """
+    affected = closed_months_among(session, days)
+    if unacknowledged(affected, acknowledged):
+        raise ClosedMonthsError(affected)
+    return affected
+
+
+def create_manual_entry(
+    session: Session,
+    spec: ManualEntrySpec,
+    *,
+    acknowledged_closed_months: Collection[date] = (),
+) -> Transaction:
     """Create a validated, fully editable manual entry.
 
     The entry is created validated because the owner chose the classification
-    while typing it; it never enters the validation queue.
+    while typing it; it never enters the validation queue. An entry in a closed
+    month needs that month in ``acknowledged_closed_months`` and is logged.
     """
+    affected = acknowledge_closed_months(
+        session, (spec.operation_date,), acknowledged_closed_months
+    )
     account = _active_account(session, spec.account_id)
     description = clean_description(spec.description, MAX_DESCRIPTION_LENGTH)
     type_enum = _check_classification(
@@ -194,24 +223,34 @@ def create_manual_entry(session: Session, spec: ManualEntrySpec) -> Transaction:
         identity_key=f"manual:{uuid4()}",
     )
     session.add(txn)
+    record_manual_change(session, affected)
     session.commit()
     return txn
 
 
 def update_manual_entry(
-    session: Session, transaction_id: UUID, spec: ManualEntrySpec
+    session: Session,
+    transaction_id: UUID,
+    spec: ManualEntrySpec,
+    *,
+    acknowledged_closed_months: Collection[date] = (),
 ) -> Transaction:
     """Replace the editable fields of a manual or generated entry.
 
     Imported transactions are refused. A generated entry keeps its template
     link and ``origin``, so it stays part of the template's history; only its
-    editable fields change.
+    editable fields change. When the old or the new date is in a closed month,
+    every such month must be in ``acknowledged_closed_months``; the change is
+    then logged.
     """
     txn = session.get(Transaction, transaction_id)
     if txn is None:
         raise EntriesError("entries.error.not_found")
     if not is_fully_editable(txn):
         raise EntriesError("entries.error.not_editable")
+    affected = acknowledge_closed_months(
+        session, (txn.operation_date, spec.operation_date), acknowledged_closed_months
+    )
     account = _active_account(session, spec.account_id)
     description = clean_description(spec.description, MAX_DESCRIPTION_LENGTH)
     type_enum = _check_classification(
@@ -233,21 +272,32 @@ def update_manual_entry(
     txn.cost_center_id = spec.cost_center_id
     txn.category_id = spec.category_id
     txn.note = _clean_note(spec.note)
+    record_manual_change(session, affected)
     session.commit()
     return txn
 
 
-def delete_manual_entry(session: Session, transaction_id: UUID) -> Transaction:
+def delete_manual_entry(
+    session: Session,
+    transaction_id: UUID,
+    *,
+    acknowledged_closed_months: Collection[date] = (),
+) -> Transaction:
     """Delete a manual or template-generated entry.
 
     Imported transactions are refused: they are reverted with their import,
-    not deleted one by one here.
+    not deleted one by one here. An entry in a closed month needs that month
+    in ``acknowledged_closed_months`` and the deletion is logged.
     """
     txn = session.get(Transaction, transaction_id)
     if txn is None:
         raise EntriesError("entries.error.not_found")
     if not is_fully_editable(txn):
         raise EntriesError("entries.error.not_editable")
+    affected = acknowledge_closed_months(
+        session, (txn.operation_date,), acknowledged_closed_months
+    )
     session.delete(txn)
+    record_manual_change(session, affected)
     session.commit()
     return txn

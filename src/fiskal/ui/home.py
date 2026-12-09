@@ -16,6 +16,7 @@ WORKING_PAGES: tuple[tuple[str, str, str], ...] = (
     ("pages/3_Transactions.py", "nav.transactions", "🧾"),
     ("pages/4_Settings.py", "nav.settings", "⚙️"),
     ("pages/5_Reports.py", "nav.reports", "📊"),
+    ("pages/6_Months.py", "nav.months", "🔒"),
 )
 
 

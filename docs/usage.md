@@ -15,7 +15,7 @@ uv run streamlit run src/fiskal/ui/launcher.py
 Then open the URL printed by Streamlit in your browser.
 
 The launcher opens **Home** and the sidebar lists it first, followed by the
-five working pages.
+six working pages.
 
 - **Home** — the number of pending movements, the date of the last import and
   links to the other pages. The full overview comes later with the reports.
@@ -97,6 +97,9 @@ The working pages:
   cannot be deactivated until the rule is changed. Templates are never deleted.
   Renaming a default item keeps its translation key
   and stores your name next to it; typing the original name again restores it.
+- **Month close** — close a month once its review is done, reopen it when you
+  must change it and read the history of closings, reopenings and confirmed
+  manual changes; see *Closing a month* below.
 - **Reports** — the yearly summary, cost-center and income views, with a cash
   versus real-cost selector, the Transactions filters and CSV export; see
   *Reports* below.
@@ -221,7 +224,8 @@ then choose the account, date, description, amount, type, category, cost
 center and an optional note, and press **Create entry**. Manual entries are
 created validated and are fully editable; choose one in **Edit a movement**
 on the same page to change it, or tick the confirmation box and press
-**Delete entry** to remove it.
+**Delete entry** to remove it. A change that touches a closed month needs an
+extra confirmation; see *Closing a month*.
 
 The sign of the amount must match the type, the same way imported movements
 are signed: an expense is negative (-30.00), income and refunds are positive
@@ -262,7 +266,9 @@ once on the configured day; a day such as 31 falls on the last day of shorter
 months. A start month in the past therefore creates all the past months at
 once. Editing a template changes only future months and never rewrites
 movements already generated; deactivating stops generation but keeps the
-history, and reactivating catches up the months missed meanwhile.
+history, and reactivating catches up the months missed meanwhile. A closed
+month is skipped at start-up and needs a confirmation when you create, edit or
+reactivate a template; see *Closing a month*.
 Generated movements are marked *Template* and are fully editable on the
 Transactions page. The app remembers every month a template has generated, so
 if you delete a generated movement (for example a class that was skipped) or
@@ -358,7 +364,48 @@ again. You can undo a confirmed pair later; both sides return to their default
 type and pending status. Pairing never changes imported bank fields.
 
 A pair cannot be confirmed or undone when either side was validated by hand.
-A movement a rule validated automatically can still be paired.
+A movement a rule validated automatically can still be paired. Movements in a
+closed month are not proposed, and a pair that touches a closed month cannot be
+confirmed, rejected or undone (see *Closing a month*).
+
+## Closing a month
+
+Once you have reviewed a month, close it on the **Month close** page. The page
+lists every month that has movements with its movement count, how many are
+still pending and whether it is open or closed. A month can only be closed when
+none of its movements is pending, so finish the Validate queue first. A month
+is the calendar month of the movement's operation date.
+
+A closed month is frozen:
+
+- an import that would add a movement to it is rejected as a whole (nothing is
+  written) and an import with movements in it cannot be reverted; re-importing
+  movements that are already loaded still works;
+- rules, the by-concept groups and explicit rule reapplication leave its
+  movements alone, and validating, correcting or sending back a movement of it
+  is refused;
+- undoing a confirmed by-concept group is refused as a whole when any of its
+  movements, including those its rule validated automatically, is in a closed
+  month, and returning single rows of it is refused as a whole when any of the
+  chosen rows is; nothing changes until you reopen the month;
+- internal-transfer pairing ignores its movements, and a pair that touches it
+  cannot be confirmed, rejected or undone.
+
+Manual entries and recurring templates are the exception, because some
+movements only exist there. Creating, editing (including moving the date into
+or out of a closed month) or deleting a manual entry in a closed month shows a
+warning that lists the closed months affected. The change is applied only when
+you tick the confirmation and press **Apply anyway**; **Cancel** drops it.
+Creating, editing or reactivating a recurring template whose months reach a
+closed month works the same way: one warning and one confirmation for the
+whole operation, which then fills those months. When the app opens, the
+automatic template generation never writes into a closed month; it fills that
+month after you reopen it.
+
+To change anything else, select the month and press **Reopen month**. Every
+close, every reopen and every confirmed manual change to a closed month is
+recorded and shown in the history at the bottom of the page. Closing again is
+possible once the review is done again.
 
 ## Classifying a large history by concept
 
@@ -422,7 +469,8 @@ the movements that rule had validated automatically. **Return only some
 movements** returns selected movements of the group and leaves the rule alone.
 A movement changed after the group was validated, for example by an explicit
 reapply of rules over validated history, is left as it is and reported. This is
-a safety net for a mistake in a large group, not a transaction editor.
+a safety net for a mistake in a large group, not a transaction editor. Both
+actions are refused while any affected movement is in a closed month.
 
 ## Classification
 

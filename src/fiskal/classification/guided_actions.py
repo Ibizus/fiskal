@@ -23,8 +23,8 @@ also validates *other* pending movements that contain its pattern and
 classifies the next imports.
 ``preview_group`` counts both sets without writing, so the owner sees the real
 number of affected movements before confirming. Either way the rows feed
-history suggestions. Closed months do not exist yet; the pairing guards that
-do exist are respected, see ``guided_groups``.
+history suggestions. Rows in a closed month are never validated, and the
+pairing guards are respected, see ``guided_groups``.
 
 What an undo does
 -----------------
@@ -38,7 +38,9 @@ like a row sent back from the queue, so they appear again in the group view for
 a corrected decision. Undoing
 a whole action also deactivates the rule it created, which sends the movements
 that rule validated automatically back to pending; returning single rows does
-not touch the rule.
+not touch the rule. An undo that would touch a row in a closed month, including
+a movement the deactivated rule validated automatically, is refused as a whole
+and changes nothing until the month is reopened.
 """
 
 from __future__ import annotations
@@ -78,6 +80,7 @@ from fiskal.domain.rule_matching import (
     condition_matches,
     validate_condition,
 )
+from fiskal.month_close import closed_months_among, format_months
 
 _UNDO_CHUNK_SIZE = 500
 
@@ -228,7 +231,7 @@ def preview_group(
             Transaction.counterparty,
             Transaction.amount_minor,
             Transaction.operation_date,
-        ).where(reclassify_target_condition())
+        ).where(reclassify_target_condition(session))
     )
     other_rows = sum(
         1
@@ -392,6 +395,41 @@ def _return_to_pending(
     return returned
 
 
+def _require_open_months(
+    session: Session, transaction_ids: Sequence[UUID], rule_id: UUID | None = None
+) -> None:
+    """Refuse an undo when any row it would touch is in a closed month.
+
+    With ``rule_id`` (a rule the undo deactivates) the movements that rule
+    validated automatically count too, since deactivating it resets them.
+    """
+    days: list[date] = []
+    for start in range(0, len(transaction_ids), _UNDO_CHUNK_SIZE):
+        chunk = transaction_ids[start : start + _UNDO_CHUNK_SIZE]
+        days.extend(
+            session.execute(
+                select(Transaction.operation_date).where(Transaction.id.in_(chunk))
+            ).scalars()
+        )
+    if rule_id is not None:
+        days.extend(
+            session.execute(
+                select(Transaction.operation_date).where(
+                    Transaction.rule_id == rule_id,
+                    Transaction.status == TransactionStatus.VALIDATED.value,
+                    Transaction.validated_by_rule.is_(True),
+                    Transaction.paired_transaction_id.is_(None),
+                )
+            ).scalars()
+        )
+    closed = closed_months_among(session, days)
+    if closed:
+        raise GuidedError(
+            f"cannot undo: movements are in the closed months {format_months(closed)};"
+            " reopen them on the Month close page first"
+        )
+
+
 def _linked_ids(session: Session, action_id: UUID) -> list[UUID]:
     return list(
         session.execute(
@@ -407,7 +445,9 @@ def undo_guided_action(session: Session, action_id: UUID) -> UndoOutcome:
     counted, see the module docstring. The action is marked undone and cannot
     be undone twice. Deactivating the rule also sends the movements it
     validated automatically back to pending, so the whole effect of the group
-    is reverted in one transaction.
+    is reverted in one transaction. When any of its rows, or any movement its
+    rule validated automatically, is in a closed month the undo is refused and
+    nothing changes.
     """
     action = session.get(GuidedAction, action_id)
     if action is None:
@@ -416,10 +456,13 @@ def undo_guided_action(session: Session, action_id: UUID) -> UndoOutcome:
         raise GuidedError("the action was already undone")
 
     linked = _linked_ids(session, action.id)
+    rule = session.get(Rule, action.rule_id) if action.rule_id else None
+    deactivate = rule is not None and rule.is_active
+    _require_open_months(
+        session, linked, rule.id if rule is not None and deactivate else None
+    )
     try:
         returned = _return_to_pending(session, linked, action.id)
-        rule = session.get(Rule, action.rule_id) if action.rule_id else None
-        deactivate = rule is not None and rule.is_active
         if rule is not None:
             rule.is_active = False
         action.undone_at = datetime.now(UTC)
@@ -441,9 +484,11 @@ def undo_guided_rows(session: Session, transaction_ids: Sequence[UUID]) -> UndoO
 
     Only rows that are still what their action left are returned; the rest are
     skipped and counted. The action and its rule are not touched: undo the
-    whole action to deactivate the rule.
+    whole action to deactivate the rule. When any of the rows is in a closed
+    month nothing is returned.
     """
     ids = list(dict.fromkeys(transaction_ids))
+    _require_open_months(session, ids)
     try:
         returned = _return_to_pending(session, ids, None)
         session.commit()

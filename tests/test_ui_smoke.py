@@ -95,7 +95,14 @@ def test_home_page_links_to_working_pages(isolated_profile: Path) -> None:
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     labels = [link.label for link in app.get("page_link")]
-    assert labels == ["Import", "Validate", "Transactions", "Settings", "Reports"]
+    assert labels == [
+        "Import",
+        "Validate",
+        "Transactions",
+        "Settings",
+        "Reports",
+        "Month close",
+    ]
 
 
 def test_import_page_renders(isolated_profile: Path) -> None:

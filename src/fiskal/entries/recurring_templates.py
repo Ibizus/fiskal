@@ -6,12 +6,17 @@ month from the template's start month to the current month (or its optional end
 month), never creating the same month twice. Editing a template only changes
 future months; generated transactions are never rewritten. Deactivating stops
 generation but keeps the generated history.
+
+Closed months: automatic generation (when the app opens) skips them and fills
+them in after they are reopened. A user-initiated creation, edit or
+reactivation whose generation reaches a closed month is one operation that
+needs every such month acknowledged; it is then generated and logged once.
 """
 
 from __future__ import annotations
 
 from calendar import monthrange
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
@@ -26,12 +31,13 @@ from fiskal.db.models import (
     Transaction,
 )
 from fiskal.domain.enums import ClassificationOrigin, TransactionStatus
-from fiskal.entries.errors import EntriesError
+from fiskal.entries.errors import ClosedMonthsError, EntriesError
 from fiskal.entries.manual_entries import (
     _active_account,
     _check_classification,
     clean_description,
 )
+from fiskal.month_close import closed_months, record_manual_change, unacknowledged
 
 MAX_DESCRIPTION_LENGTH = 255
 MIN_DAY_OF_MONTH = 1
@@ -78,6 +84,12 @@ def _first_of_month(value: date) -> date:
     return date(value.year, value.month, 1)
 
 
+def _spec_range(spec: RecurringTemplateSpec) -> tuple[date, date | None]:
+    """Return the spec's start and optional end month, as first days."""
+    end_month = _first_of_month(spec.end_month) if spec.end_month is not None else None
+    return _first_of_month(spec.start_month), end_month
+
+
 def _validate_spec(session: Session, spec: RecurringTemplateSpec) -> dict[str, object]:
     """Validate a template spec and return the normalized field values."""
     account = _active_account(session, spec.account_id)
@@ -91,8 +103,7 @@ def _validate_spec(session: Session, spec: RecurringTemplateSpec) -> dict[str, o
     )
     if spec.day_of_month < MIN_DAY_OF_MONTH or spec.day_of_month > MAX_DAY_OF_MONTH:
         raise EntriesError("entries.error.day_invalid")
-    start_month = _first_of_month(spec.start_month)
-    end_month = _first_of_month(spec.end_month) if spec.end_month is not None else None
+    start_month, end_month = _spec_range(spec)
     if end_month is not None and end_month < start_month:
         raise EntriesError("entries.error.end_month_before_start")
     return {
@@ -108,38 +119,115 @@ def _validate_spec(session: Session, spec: RecurringTemplateSpec) -> dict[str, o
     }
 
 
-def create_template(session: Session, spec: RecurringTemplateSpec) -> RecurringTemplate:
-    """Create an active template; the caller then generates its months."""
-    template = RecurringTemplate(**_validate_spec(session, spec), is_active=True)
+def _require_acknowledged(
+    session: Session,
+    *,
+    start_month: date,
+    end_month: date | None,
+    template_id: UUID | None,
+    acknowledged: Collection[date],
+    today: date | None,
+) -> None:
+    """Refuse a template change whose generation reaches unacknowledged months."""
+    generated = (
+        _generated_months(session, template_id) if template_id is not None else set()
+    )
+    affected = _closed_months_to_generate(
+        session, start_month, end_month, generated, today or date.today()
+    )
+    if unacknowledged(affected, acknowledged):
+        raise ClosedMonthsError(affected)
+
+
+def create_template(
+    session: Session,
+    spec: RecurringTemplateSpec,
+    *,
+    acknowledged_closed_months: Collection[date] = (),
+    as_of: date | None = None,
+) -> RecurringTemplate:
+    """Create an active template; the caller then generates its months.
+
+    Refused, writing nothing, when its months up to ``as_of`` (today by
+    default) reach a closed month missing from ``acknowledged_closed_months``;
+    pass the same acknowledgement to :func:`generate_missing_months`.
+    """
+    fields = _validate_spec(session, spec)
+    start_month, end_month = _spec_range(spec)
+    _require_acknowledged(
+        session,
+        start_month=start_month,
+        end_month=end_month,
+        template_id=None,
+        acknowledged=acknowledged_closed_months,
+        today=as_of,
+    )
+    template = RecurringTemplate(**fields, is_active=True)
     session.add(template)
     session.commit()
     return template
 
 
 def update_template(
-    session: Session, template_id: UUID, spec: RecurringTemplateSpec
+    session: Session,
+    template_id: UUID,
+    spec: RecurringTemplateSpec,
+    *,
+    acknowledged_closed_months: Collection[date] = (),
+    as_of: date | None = None,
 ) -> RecurringTemplate:
     """Replace a template's fields.
 
     Generated transactions are never touched: past months keep their rows as
-    created, and only months generated later use the new values.
+    created, and only months generated later use the new values. An active
+    template whose missing months reach a closed month needs it acknowledged,
+    as in :func:`create_template`.
     """
     template = session.get(RecurringTemplate, template_id)
     if template is None:
         raise EntriesError("entries.error.template_not_found")
-    for field, value in _validate_spec(session, spec).items():
+    fields = _validate_spec(session, spec)
+    if template.is_active:
+        start_month, end_month = _spec_range(spec)
+        _require_acknowledged(
+            session,
+            start_month=start_month,
+            end_month=end_month,
+            template_id=template.id,
+            acknowledged=acknowledged_closed_months,
+            today=as_of,
+        )
+    for field, value in fields.items():
         setattr(template, field, value)
     session.commit()
     return template
 
 
 def set_template_active(
-    session: Session, template_id: UUID, *, active: bool
+    session: Session,
+    template_id: UUID,
+    *,
+    active: bool,
+    acknowledged_closed_months: Collection[date] = (),
+    as_of: date | None = None,
 ) -> RecurringTemplate:
-    """Deactivate or reactivate a template; it is never deleted."""
+    """Deactivate or reactivate a template; it is never deleted.
+
+    Reactivating needs the closed months its generation reaches acknowledged,
+    as in :func:`create_template`.
+    """
     template = session.get(RecurringTemplate, template_id)
     if template is None:
         raise EntriesError("entries.error.template_not_found")
+    if active:
+        _require_acknowledged(
+            session,
+            start_month=template.start_month,
+            end_month=template.end_month,
+            template_id=template.id,
+            acknowledged=acknowledged_closed_months,
+            today=as_of,
+        )
     template.is_active = active
     session.commit()
     return template
@@ -176,17 +264,36 @@ def _generated_months(session: Session, template_id: UUID) -> set[tuple[int, int
     return {(value.year, value.month) for value in months}
 
 
-def _month_end(template: RecurringTemplate, today: date) -> date | None:
-    """Return the last month to generate for ``template``, or ``None``."""
+def _month_end(start_month: date, end_month: date | None, today: date) -> date | None:
+    """Return the last month to generate for a template range, or ``None``."""
     current = date(today.year, today.month, 1)
-    if template.start_month > current:
+    if start_month > current:
         return None
     end = current
-    if template.end_month is not None and template.end_month < end:
-        end = template.end_month
-    if end < template.start_month:
+    if end_month is not None and end_month < end:
+        end = end_month
+    if end < start_month:
         return None
     return end
+
+
+def _closed_months_to_generate(
+    session: Session,
+    start_month: date,
+    end_month: date | None,
+    generated: set[tuple[int, int]],
+    today: date,
+) -> tuple[date, ...]:
+    """Return the closed months a generation over the range would fill."""
+    end = _month_end(start_month, end_month, today)
+    if end is None:
+        return ()
+    closed = closed_months(session)
+    return tuple(
+        date(year, month, 1)
+        for year, month in _iter_months(start_month, end)
+        if (year, month) not in generated and date(year, month, 1) in closed
+    )
 
 
 def _to_transaction(
@@ -220,10 +327,13 @@ def _to_transaction(
 
 
 def _generate_for_template(
-    session: Session, template: RecurringTemplate, today: date
+    session: Session,
+    template: RecurringTemplate,
+    today: date,
+    skipped: set[date],
 ) -> int:
-    """Generate every missing month for one template and return the count."""
-    end = _month_end(template, today)
+    """Generate every missing month of one template outside ``skipped``."""
+    end = _month_end(template.start_month, template.end_month, today)
     if end is None:
         return 0
     account = session.get(Account, template.account_id)
@@ -232,7 +342,7 @@ def _generate_for_template(
     generated = _generated_months(session, template.id)
     created = 0
     for year, month in _iter_months(template.start_month, end):
-        if (year, month) in generated:
+        if (year, month) in generated or date(year, month, 1) in skipped:
             continue
         day = _day_in_month(year, month, template.day_of_month)
         session.add(
@@ -251,23 +361,50 @@ def generate_missing_months(
     *,
     templates: Sequence[RecurringTemplate] | None = None,
     as_of: date | None = None,
+    acknowledged_closed_months: Collection[date] | None = None,
 ) -> int:
     """Generate missing months for active templates and return the count.
 
     Called once per browser session when the app opens, and after a template
     is created, edited or reactivated. It is idempotent: a month generated
     once is never created again, even if its entry was later edited or
-    deleted. ``as_of`` pins "now" for
-    tests; the default is today.
+    deleted. ``as_of`` pins "now" for tests; the default is today.
+
+    With ``acknowledged_closed_months`` left ``None`` (the automatic run) closed
+    months are skipped and generated after reopening. A user-initiated run
+    passes the acknowledged months: the run is refused, writing nothing, when
+    it would reach a closed month missing from them, and otherwise fills them
+    and logs one manual change.
     """
     today = as_of or date.today()
-    chosen = (
-        list(templates) if templates is not None else _list_active_templates(session)
-    )
+    chosen = [
+        template
+        for template in (
+            list(templates)
+            if templates is not None
+            else _list_active_templates(session)
+        )
+        if template.is_active
+    ]
+    closed = closed_months(session)
+    affected: set[date] = set()
+    if acknowledged_closed_months is not None:
+        for template in chosen:
+            affected.update(
+                _closed_months_to_generate(
+                    session,
+                    template.start_month,
+                    template.end_month,
+                    _generated_months(session, template.id),
+                    today,
+                )
+            )
+        if unacknowledged(affected, acknowledged_closed_months):
+            raise ClosedMonthsError(tuple(sorted(affected)))
+    skipped = closed - affected
     created = 0
     for template in chosen:
-        if not template.is_active:
-            continue
-        created += _generate_for_template(session, template, today)
+        created += _generate_for_template(session, template, today, skipped)
+    record_manual_change(session, sorted(affected))
     session.commit()
     return created

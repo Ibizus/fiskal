@@ -51,7 +51,10 @@ keep transactions, and report by category and cost center.
    for the first two. Proration is per category by default, anchored to the
    payment month or to the calendar year of the payment. The
    recurring-charge report belongs to task 10, not here.
-10. Month close, recurring-charge detector and manual backup.
+10. Month close, recurring-charge detector and manual backup. Month close is
+    done (closed months, reopen log, enforcement in import, reclassification
+    and pairing, acknowledged manual changes); the detector and the backup
+    remain.
 11. User documentation and usability test.
 
 ## Optional modules (after the core)

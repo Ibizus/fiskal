@@ -11,6 +11,7 @@ Fiskal is organized into packages with clear responsibilities.
 | `importers` | Adapters that read downloaded bank/files and map them to domain objects. Only parsing and mapping; no business logic. |
 | `classification` | Rules that assign categories and cost centers to transactions. Only configurable, non-personal default rules belong here. |
 | `entries` | Manual entries and recurring templates, including monthly generation. |
+| `month_close` | Closed months and the close, reopen and manual-change log (module `month_close.py`). Every service that writes transactions asks it whether a month is closed; the Month close page only calls it. |
 | `reports` | Builders that aggregate domain data into report structures. |
 | `ui` | Streamlit pages and launch helpers. Pages contain no business logic. |
 | `i18n` | Translation catalogs and lookup helpers. |

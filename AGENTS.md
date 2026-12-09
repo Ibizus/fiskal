@@ -92,6 +92,9 @@ with the captain.
 - Spanish translations live only in `src/fiskal/i18n/es.json`. No Spanish text
   in code.
 - Add keys to every supported catalog and update tests.
+- Keep `src/fiskal/i18n/en.json` and `es.json` sorted alphabetically by key, in the
+  same order in both. Insert new keys in their sorted position, never append;
+  reorder as a pure reordering that keeps indentation and accented characters.
 
 ## Conventional commits
 

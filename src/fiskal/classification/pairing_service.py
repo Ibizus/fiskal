@@ -27,6 +27,7 @@ from fiskal.domain.transfer_pairing import (
     TransferCandidate,
     TransferPairing,
 )
+from fiskal.month_close import closed_month_of, outside_closed_months
 
 
 def _is_hand_validated(txn: Transaction) -> bool:
@@ -87,6 +88,7 @@ def _load_candidates(
             select(Transaction).where(
                 Transaction.paired_transaction_id.is_(None),
                 _not_hand_validated(),
+                outside_closed_months(session),
                 Transaction.currency_code.in_({txn.currency_code for txn in sources}),
                 Transaction.amount_minor.in_({-txn.amount_minor for txn in sources}),
                 Transaction.value_date
@@ -117,7 +119,8 @@ def find_proposals_for_transaction_ids(
     """Propose counterpart candidates for the given transactions.
 
     Candidates are loaded from the whole profile. Already paired or hand-validated
-    transactions and explicitly rejected pairs are excluded.
+    transactions, transactions in a closed month and explicitly rejected pairs
+    are excluded.
     """
     source_ids = set(transaction_ids)
     if not source_ids:
@@ -129,6 +132,7 @@ def find_proposals_for_transaction_ids(
                 Transaction.id.in_(source_ids),
                 Transaction.paired_transaction_id.is_(None),
                 _not_hand_validated(),
+                outside_closed_months(session),
             )
         ).scalars()
     )
@@ -186,6 +190,14 @@ def _require_pending(*transactions: Transaction) -> None:
             )
 
 
+def _require_open_months(
+    session: Session, left: Transaction, right: Transaction
+) -> None:
+    """Raise if either side of the pair is in a closed month."""
+    if closed_month_of(session, [left.operation_date, right.operation_date]):
+        raise PairingError("the month is closed; reopen it to change this pair")
+
+
 def confirm_pair(session: Session, left_id: UUID, right_id: UUID) -> None:
     """Confirm an internal-transfer pair.
 
@@ -202,6 +214,7 @@ def confirm_pair(session: Session, left_id: UUID, right_id: UUID) -> None:
 
     _require_pairable(left, right)
     _require_pending(left, right)
+    _require_open_months(session, left, right)
 
     # Remove any previous rejection for this pair so the same row can be paired
     # later if the user changes their mind.
@@ -235,6 +248,7 @@ def reject_pair(session: Session, left_id: UUID, right_id: UUID) -> None:
     """
     left, right = _require_both_sides(session, left_id, right_id)
     _require_pairable(left, right)
+    _require_open_months(session, left, right)
 
     if (
         left.paired_transaction_id is not None
@@ -270,6 +284,7 @@ def unpair(session: Session, left_id: UUID, right_id: UUID) -> None:
         raise PairingError("transactions are not paired with each other")
 
     _require_pending(left, right)
+    _require_open_months(session, left, right)
 
     left.paired_transaction_id = None
     right.paired_transaction_id = None
