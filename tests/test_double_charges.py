@@ -34,7 +34,7 @@ def _charge(session: Session, account, day: date, amount: int = PRICE, **kw):
     return _transaction(
         session,
         account=account,
-        counterparty=kw.pop("counterparty", "Fuel Stop #12"),
+        description=kw.pop("description", "card purchase fuel stop 12"),
         amount_minor=-amount,
         operation_date=day,
         **kw,
@@ -42,16 +42,24 @@ def _charge(session: Session, account, day: date, amount: int = PRICE, **kw):
 
 
 def test_planted_double_charge_is_detected(session: Session) -> None:
-    """Same counterparty, amount, account and month raise one alert."""
+    """Same description, amount, account and month raise one alert."""
     account = _account(session)
-    _charge(session, account, date(2024, 3, 2))
-    _charge(session, account, date(2024, 3, 20), counterparty="FUEL STOP 99")
+    _charge(session, account, date(2024, 3, 2), counterparty="Fuel Stop")
+    _charge(session, account, date(2024, 3, 20), counterparty=None)
     [alert] = detect_double_charges(session)
-    assert alert.counterparty_key == "fuel stop"
+    assert alert.description_key == "card purchase fuel stop 12"
     assert alert.month == date(2024, 3, 1)
     assert alert.amount_minor == PRICE
     assert alert.dates == (date(2024, 3, 2), date(2024, 3, 20))
     assert not alert.dismissed
+
+
+def test_different_stations_do_not_alert(session: Session) -> None:
+    """Descriptions differing only by a digit-bearing token are not grouped."""
+    account = _account(session)
+    _charge(session, account, date(2024, 3, 2), description="compra repsol est 1234")
+    _charge(session, account, date(2024, 3, 3), description="compra repsol est 5678")
+    assert detect_double_charges(session) == []
 
 
 def test_different_amounts_do_not_alert(session: Session) -> None:
@@ -86,13 +94,13 @@ def test_transfers_templates_and_income_are_left_out(session: Session) -> None:
             session,
             account,
             day,
-            counterparty="Transfer Co",
+            description="transfer co",
             transaction_type=TransactionType.INTERNAL_TRANSFER,
         )
         _transaction(
             session,
             account=account,
-            counterparty="Employer",
+            description="employer",
             amount_minor=PRICE,
             operation_date=day,
         )
@@ -108,7 +116,7 @@ def test_transfers_templates_and_income_are_left_out(session: Session) -> None:
     session.add(template)
     session.commit()
     for _ in range(2):
-        txn = _charge(session, account, day, counterparty="Template Co")
+        txn = _charge(session, account, day, description="template co")
         txn.recurring_template_id = template.id
     session.commit()
     assert detect_double_charges(session) == []

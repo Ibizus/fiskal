@@ -126,7 +126,7 @@ def _render_notices(
 
 def _double_row(alert: DoubleChargeAlert) -> dict[str, str]:
     return {
-        translate("recurring.col_counterparty"): alert.name,
+        translate("recurring.double.col_description"): alert.description_key,
         translate("recurring.double.col_account"): alert.account_name,
         translate("recurring.double.col_amount"): format_minor(
             alert.amount_minor, alert.currency_code
@@ -146,9 +146,11 @@ def _render_double_charges(
     action = "recurring.double.dismiss" if dismiss else "recurring.double.reconsider"
     for alert in alerts:
         columns = st.columns([3, 1])
-        columns[0].write(f"{alert.name} ({alert.account_name}, {alert.month:%Y-%m})")
+        columns[0].write(
+            f"{alert.description_key} ({alert.account_name}, {alert.month:%Y-%m})"
+        )
         key = (
-            f"double_{dismiss}_{alert.account_id}_{alert.counterparty_key}"
+            f"double_{dismiss}_{alert.account_id}_{alert.description_key}"
             f"_{alert.month}_{alert.amount_minor}"
         )
         if columns[1].button(translate(action), key=key):

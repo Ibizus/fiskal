@@ -760,14 +760,14 @@ The detector only catches evident cases. Its limits:
 ### Possible double charges
 
 Below the recurring charges, the page lists **Possible double charges**: two or
-more expenses with the same counterparty (normalized as above) and exactly the
-same amount, in the same account and the same calendar month. Check your
+more expenses with exactly the same normalized description and the same
+amount, in the same account and the same calendar month. Check your
 receipt to see whether a shop or a petrol station charged you twice. There is
 no tolerance on the amount and no fuzzy matching of descriptions, so some
 alerts will be false. Internal transfers, income and movements generated from
 recurring templates are left out. The alert only proposes: **Dismiss** hides
 it under *Dismissed double-charge alerts*, where **Show again** brings it back.
-The dismissal is stored by account, counterparty, month and amount, so
+The dismissal is stored by account, description, month and amount, so
 re-importing a statement never brings the alert back; it never changes a
 movement and is allowed on closed months. If a further identical charge is
 added in that month the alert stays dismissed.

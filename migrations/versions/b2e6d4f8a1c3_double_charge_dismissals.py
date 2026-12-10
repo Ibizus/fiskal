@@ -24,7 +24,7 @@ def upgrade() -> None:
         "double_charge_dismissals",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("account_id", sa.Uuid(), nullable=False),
-        sa.Column("counterparty_key", sa.String(length=255), nullable=False),
+        sa.Column("description_key", sa.String(length=500), nullable=False),
         sa.Column("month", sa.Date(), nullable=False),
         sa.Column("amount_minor", sa.Integer(), nullable=False),
         sa.Column("dismissed_at", sa.DateTime(), nullable=False),
@@ -32,7 +32,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(
             "account_id",
-            "counterparty_key",
+            "description_key",
             "month",
             "amount_minor",
             name="uq_double_charge_dismissals_key",

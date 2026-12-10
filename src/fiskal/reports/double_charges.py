@@ -1,14 +1,14 @@
 """Possible double-charge alerts.
 
-Two expense movements with the same normalized counterparty and exactly the
+Two expense movements with the same normalized description and exactly the
 same amount, in the same account and the same calendar month, are flagged so
 the user can check whether a shop or a petrol station charged twice. There is
 no tolerance and no fuzzy matching: some false alerts are accepted. Internal
 transfers and movements generated from recurring templates are left out.
 
-The grouping key reuses the recurring-charge counterparty normalization. The
+The grouping key is ``Transaction.normalized_description`` as stored. The
 alert only proposes: a dismissal is stored in ``double_charge_dismissals`` by
-account, counterparty, month and amount (not by movement), so it survives
+account, description, month and amount (not by movement), so it survives
 re-imports. It is user data: it never changes a movement and is allowed on
 closed months (ADR 0007).
 """
@@ -24,7 +24,6 @@ from sqlalchemy.orm import Session
 
 from fiskal.db.models import Account, DoubleChargeDismissal, Transaction
 from fiskal.domain.enums import TransactionType
-from fiskal.domain.recurring_charges import normalize_counterparty
 
 
 @dataclass(frozen=True)
@@ -33,8 +32,7 @@ class DoubleChargeAlert:
 
     account_id: UUID
     account_name: str
-    counterparty_key: str
-    name: str
+    description_key: str
     currency_code: str
     month: date
     amount_minor: int
@@ -60,7 +58,7 @@ def detect_double_charges(session: Session) -> list[DoubleChargeAlert]:
     groups: dict[_AlertKey, list[Transaction]] = {}
     names: dict[UUID, str] = {}
     for txn, account_name in rows:
-        key = normalize_counterparty(txn.counterparty or txn.normalized_description)
+        key = txn.normalized_description
         if not key:
             continue
         month = txn.operation_date.replace(day=1)
@@ -69,15 +67,14 @@ def detect_double_charges(session: Session) -> list[DoubleChargeAlert]:
             txn
         )
     dismissed = {
-        (d.account_id, d.counterparty_key, d.month, d.amount_minor)
+        (d.account_id, d.description_key, d.month, d.amount_minor)
         for d in session.execute(select(DoubleChargeDismissal)).scalars()
     }
     alerts = [
         DoubleChargeAlert(
             account_id=key[0],
             account_name=names[key[0]],
-            counterparty_key=key[1],
-            name=(txns[-1].counterparty or txns[-1].normalized_description).strip(),
+            description_key=key[1],
             currency_code=txns[-1].currency_code,
             month=key[2],
             amount_minor=key[3],
@@ -87,7 +84,7 @@ def detect_double_charges(session: Session) -> list[DoubleChargeAlert]:
         for key, txns in groups.items()
         if len(txns) > 1
     ]
-    alerts.sort(key=lambda a: (-a.month.toordinal(), a.name, a.amount_minor))
+    alerts.sort(key=lambda a: (-a.month.toordinal(), a.description_key, a.amount_minor))
     return alerts
 
 
@@ -95,7 +92,7 @@ def _find(session: Session, alert: DoubleChargeAlert) -> DoubleChargeDismissal |
     return session.execute(
         select(DoubleChargeDismissal).where(
             DoubleChargeDismissal.account_id == alert.account_id,
-            DoubleChargeDismissal.counterparty_key == alert.counterparty_key,
+            DoubleChargeDismissal.description_key == alert.description_key,
             DoubleChargeDismissal.month == alert.month,
             DoubleChargeDismissal.amount_minor == alert.amount_minor,
         )
@@ -108,7 +105,7 @@ def dismiss_double_charge(session: Session, alert: DoubleChargeAlert) -> None:
         session.add(
             DoubleChargeDismissal(
                 account_id=alert.account_id,
-                counterparty_key=alert.counterparty_key,
+                description_key=alert.description_key,
                 month=alert.month,
                 amount_minor=alert.amount_minor,
             )
