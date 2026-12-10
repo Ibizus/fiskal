@@ -138,7 +138,8 @@ whole result. Only the 500 latest rows are listed.
 
 ### Close the month
 
-1. Open **Month close** and choose the **Month**.
+1. Open **Month close**. It opens on the oldest month still open; choose
+   another **Month** if needed.
 2. Press **Close month**. It needs no pending movements.
 
 A closed month rejects imports. To change it: **Reopen month**. **History**
@@ -156,8 +157,8 @@ view**. Filters apply to all three.
   120.00 insurance shows 10.00 a month.
 
 Pending, unclassified and internal-transfer movements, and expenses in a cash
-account (section 8), are left out; the page says how many. **Download CSV**
-saves the table for a spreadsheet.
+account (section 8), are left out; the page says how many. Each view has its
+own **Download … (CSV)** button that saves its table for a spreadsheet.
 
 ## 7. Recurring charges and double charges
 
@@ -221,7 +222,8 @@ deactivate or delete rules; new ones come from **Validate**.
 
 1. **Settings** → **Backup**.
 2. Press **Download backup**.
-3. Save the file somewhere safe, such as an external drive.
+3. Your browser usually saves it in **Downloads** without asking; the page
+   shows the file name. Move it somewhere safe, such as an external drive.
 
 Do it after each monthly routine. The file holds all your financial data; keep
 it private. Fiskal cannot restore a backup yet; keep the file anyway.

@@ -591,7 +591,8 @@ Data never leaves the user's machine in v1.
 - The database, statements and real fixtures stay out of the repository. Tests
   use synthetic data only.
 - Backup: manual action in Settings that downloads a consistent copy of the
-  database file through the browser, which asks where to save it.
+  database file through the browser. Browsers usually save it in the
+  Downloads folder without asking, so the page names the file.
   Application-level encryption is deferred.
 - The profile (real cost centers, seed rules, account identifiers) is a local
   directory outside the repository.

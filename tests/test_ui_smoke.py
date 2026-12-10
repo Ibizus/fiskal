@@ -319,9 +319,7 @@ def test_validate_switching_type_clears_the_category_pick(
     expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(
-        expense_index
-    )
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(expense_index)
     app.selectbox(key=f"validate_{txn_id}_type").select(
         TransactionType.INCOME.value
     ).run()
@@ -510,7 +508,10 @@ def test_validate_preselects_history_type(isolated_profile: Path) -> None:
     assert app.selectbox(key=f"validate_{pending_id}_type").value == (
         TransactionType.SAVINGS_INVESTMENT.value
     )
-    assert app.selectbox(key=f"validate_{pending_id}_savings_investment_category").value.id == savings_id
+    assert (
+        app.selectbox(key=f"validate_{pending_id}_savings_investment_category").value.id
+        == savings_id
+    )
 
 
 def _seed_import(isolated_profile: Path) -> None:
