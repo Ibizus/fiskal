@@ -186,8 +186,8 @@ bank import)**.
 3. Choose **Type**, **Category**, **Cost center**.
 4. Press **Create entry**.
 
-A warning about a possible duplicate can be accepted with **Apply anyway**. To
-change or delete an entry: **Edit a movement**.
+On a possible-duplicate warning, tick **I understand and want to save anyway**,
+then press **Apply anyway**. To change or delete an entry: **Edit a movement**.
 
 **Template** (the same movement every month, not in the bank):
 

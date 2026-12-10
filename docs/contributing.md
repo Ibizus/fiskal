@@ -111,4 +111,4 @@ See [`AGENTS.md`](../AGENTS.md) for more details.
   instead of the default under `~/.local/share/Fiskal/default/`. Useful for
   tests and the [usability test](usability-test.md).
 - `FISKAL_MIGRATION_URL`: database that `alembic upgrade head` migrates; by
-  default a temporary one.
+  default `./fiskal-migration-check.db` in the current folder.

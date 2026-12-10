@@ -192,8 +192,9 @@ efectivo (sin importación bancaria)**.
 3. Elige **Tipo**, **Categoría**, **Centro de coste**.
 4. Pulsa **Crear movimiento**.
 
-Un aviso de posible duplicado se acepta con **Aplicar de todos modos**. Para
-cambiar o eliminar un movimiento: **Editar un movimiento**.
+Ante un aviso de posible duplicado, marca **Lo entiendo y quiero guardar de
+todos modos** y pulsa **Aplicar de todos modos**. Para cambiar o eliminar un
+movimiento: **Editar un movimiento**.
 
 **Plantilla** (el mismo movimiento cada mes, que no está en el banco):
 
