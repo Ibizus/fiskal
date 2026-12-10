@@ -299,6 +299,26 @@ def test_confirmed_charge_stays_listed_after_big_rise(session: Session) -> None:
     assert charge.last_amount_minor == PRICE
 
 
+def test_loans_differing_by_number_keep_their_own_description(
+    session: Session,
+) -> None:
+    """Two loans in one group each show their own description, not the group's."""
+    account = _account(session)
+    for month in (8, 9, 10):
+        day = date(2025, month, 28)
+        _charge(
+            session, account, day, 48_000, counterparty="PERIODICA PRESTAMO 1001 100"
+        )
+        _charge(
+            session, account, day, 10_578, counterparty="PERIODICA PRESTAMO 1002 103"
+        )
+    found = {c.last_amount_minor: c.name for c in detect_recurring_charges(session)}
+    assert found == {
+        48_000: "PERIODICA PRESTAMO 1001 100",
+        10_578: "PERIODICA PRESTAMO 1002 103",
+    }
+
+
 def test_page_confirms_a_proposal(isolated_profile: Path) -> None:
     """Confirming on the page stores the decision."""
     factory = build_session_factory(f"sqlite:///{isolated_profile / 'profile.db'}")
@@ -433,12 +453,13 @@ def test_page_shows_notices_and_acknowledges(isolated_profile: Path) -> None:
 def test_home_alert_counts_pending_proposals(isolated_profile: Path) -> None:
     """Home warns about pending proposals and stays quiet otherwise."""
     launcher = PAGE.parents[1] / "launcher.py"
-    assert not AppTest.from_file(str(launcher)).run().warning
+    quiet = AppTest.from_file(str(launcher)).run()
+    assert not any("recurring charge" in str(el.proto) for el in quiet.get("page_link"))
     factory = build_session_factory(f"sqlite:///{isolated_profile / 'profile.db'}")
     with factory() as session:
         _plant(session, _account(session), [PRICE] * 3)
     app = AppTest.from_file(str(launcher)).run()
     assert not app.exception
-    assert [w.value for w in app.warning] == [
-        "1 recurring charge(s) detected, pending review."
-    ]
+    [link] = [el for el in app.get("page_link") if "recurring charge" in str(el.proto)]
+    assert "1 recurring charge(s) detected, pending review." in str(link.proto)
+    assert "Recurring_charges" in str(link.proto)

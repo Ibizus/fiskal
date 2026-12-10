@@ -44,14 +44,11 @@ def render_home() -> None:
     import_col.metric(translate("home.last_import"), last_import)
 
     if recurring_pending:
-        st.warning(
-            translate("home.recurring_alert").format(count=recurring_pending),
-            icon="🔁",
-        )
         st.page_link(
             "pages/7_Recurring_charges.py",
-            label=translate("nav.recurring_charges"),
+            label=translate("home.recurring_alert").format(count=recurring_pending),
             icon="🔁",
+            use_container_width=True,
         )
 
     st.subheader(translate("home.links"))

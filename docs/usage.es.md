@@ -176,9 +176,12 @@ Abre **Cargos recurrentes**.
 Fiskal **propone** los gastos que se repiten (mensual, trimestral, anual) con un
 importe parecido. Cada propuesta muestra el último cargo y la última subida.
 
-- **Confirmar**: la conservas. Si luego sube el precio, verás un aviso
-  (**Entendido** lo quita).
-- **Descartar**: la ocultas. **Proponer de nuevo** la recupera.
+- **Sí, es recurrente**: confirmas que es un cargo recurrente. Si luego sube el
+  precio, verás un aviso (**Entendido** lo quita).
+- **No es recurrente**: no es un cargo recurrente y se oculta. **Proponer de
+  nuevo** lo recupera.
+
+Ningún botón cambia, valida ni borra movimientos.
 
 **Inicio** muestra cuántas propuestas esperan revisión. Un cargo mensual
 necesita al menos tres cargos para detectarse. Para cambiarlo, mira **Ajustes**
