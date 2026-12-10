@@ -11,10 +11,11 @@ generated from recurring templates are left out.
 
 The grouping key is ``Transaction.normalized_description`` as stored. The
 alert only proposes: a dismissal is stored in ``double_charge_dismissals`` by
-account, description, amount and the date of the alert's first movement (kept
-in the table's ``month`` column; not by movement), so it survives re-imports.
-It is user data: it never changes a movement and is allowed on closed months
-(ADR 0007).
+account, description, amount and the calendar month of the alert's first
+movement (stored as the first day of the month; not by movement), so it
+survives re-imports. Two alerts with the same description and amount in the
+same month share one dismissal. It is user data: it never changes a movement
+and is allowed on closed months (ADR 0007).
 """
 
 from __future__ import annotations
@@ -70,6 +71,10 @@ def _clusters(txns: list[Transaction]) -> list[list[Transaction]]:
     return clusters
 
 
+def _month(day: date) -> date:
+    return day.replace(day=1)
+
+
 def detect_double_charges(session: Session) -> list[DoubleChargeAlert]:
     """Return every possible double charge, newest first."""
     rows = session.execute(
@@ -106,7 +111,8 @@ def detect_double_charges(session: Session) -> list[DoubleChargeAlert]:
                 DoubleChargeMovement(t.operation_date, t.original_description, key[2])
                 for t in cluster
             ),
-            dismissed=(key[0], key[1], cluster[0].operation_date, key[2]) in dismissed,
+            dismissed=(key[0], key[1], _month(cluster[0].operation_date), key[2])
+            in dismissed,
         )
         for key, txns in groups.items()
         for cluster in _clusters(txns)
@@ -123,7 +129,7 @@ def _find(session: Session, alert: DoubleChargeAlert) -> DoubleChargeDismissal |
         select(DoubleChargeDismissal).where(
             DoubleChargeDismissal.account_id == alert.account_id,
             DoubleChargeDismissal.description_key == alert.description_key,
-            DoubleChargeDismissal.month == alert.first_date,
+            DoubleChargeDismissal.month == _month(alert.first_date),
             DoubleChargeDismissal.amount_minor == alert.amount_minor,
         )
     ).scalar_one_or_none()
@@ -136,7 +142,7 @@ def dismiss_double_charge(session: Session, alert: DoubleChargeAlert) -> None:
             DoubleChargeDismissal(
                 account_id=alert.account_id,
                 description_key=alert.description_key,
-                month=alert.first_date,
+                month=_month(alert.first_date),
                 amount_minor=alert.amount_minor,
             )
         )

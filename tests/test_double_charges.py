@@ -147,11 +147,36 @@ def test_dismissal_is_remembered_and_idempotent(session: Session) -> None:
     dismiss_double_charge(session, alert)
     dismiss_double_charge(session, alert)
     assert session.scalar(select(func.count(DoubleChargeDismissal.id))) == 1
+    assert session.scalar(select(DoubleChargeDismissal.month)) == date(2024, 3, 1)
     _charge(session, account, date(2024, 3, 3))
     [again] = detect_double_charges(session)
     assert again.dismissed
     clear_double_charge_dismissal(session, again)
     clear_double_charge_dismissal(session, again)
+    assert not detect_double_charges(session)[0].dismissed
+
+
+def test_stored_month_dismissal_matches_alert_in_that_month(
+    session: Session,
+) -> None:
+    """A dismissal keyed by the first day of the month hides that month's alert."""
+    account = _account(session)
+    _charge(session, account, date(2024, 3, 30))
+    _charge(session, account, date(2024, 4, 2))
+    session.add(
+        DoubleChargeDismissal(
+            account_id=account.id,
+            description_key="card purchase fuel stop 12",
+            month=date(2024, 3, 1),
+            amount_minor=PRICE,
+        )
+    )
+    session.commit()
+    [alert] = detect_double_charges(session)
+    assert alert.first_date == date(2024, 3, 30)
+    assert alert.dismissed
+    clear_double_charge_dismissal(session, alert)
+    assert session.scalar(select(func.count(DoubleChargeDismissal.id))) == 0
     assert not detect_double_charges(session)[0].dismissed
 
 
