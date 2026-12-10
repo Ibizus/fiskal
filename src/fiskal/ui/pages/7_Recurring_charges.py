@@ -12,6 +12,12 @@ import streamlit as st
 from sqlalchemy.orm import Session
 
 from fiskal.i18n import translate
+from fiskal.reports.double_charges import (
+    DoubleChargeAlert,
+    clear_double_charge_dismissal,
+    detect_double_charges,
+    dismiss_double_charge,
+)
 from fiskal.reports.recurring_charges import (
     Decision,
     RecurringCharge,
@@ -118,6 +124,56 @@ def _render_notices(
             st.rerun()
 
 
+def _double_row(alert: DoubleChargeAlert) -> dict[str, str]:
+    return {
+        translate("recurring.col_counterparty"): alert.name,
+        translate("recurring.double.col_account"): alert.account_name,
+        translate("recurring.double.col_amount"): format_minor(
+            alert.amount_minor, alert.currency_code
+        ),
+        translate("recurring.double.col_dates"): ", ".join(
+            f"{day:%Y-%m-%d}" for day in alert.dates
+        ),
+    }
+
+
+def _render_double_charges(
+    session: Session, alerts: list[DoubleChargeAlert], *, dismiss: bool
+) -> None:
+    st.dataframe(
+        [_double_row(a) for a in alerts], hide_index=True, use_container_width=True
+    )
+    action = "recurring.double.dismiss" if dismiss else "recurring.double.reconsider"
+    for alert in alerts:
+        columns = st.columns([3, 1])
+        columns[0].write(f"{alert.name} ({alert.account_name}, {alert.month:%Y-%m})")
+        key = (
+            f"double_{dismiss}_{alert.account_id}_{alert.counterparty_key}"
+            f"_{alert.month}_{alert.amount_minor}"
+        )
+        if columns[1].button(translate(action), key=key):
+            if dismiss:
+                dismiss_double_charge(session, alert)
+            else:
+                clear_double_charge_dismissal(session, alert)
+            st.rerun()
+
+
+def _double_charges_section(session: Session) -> None:
+    st.subheader(translate("recurring.double.title"))
+    st.caption(translate("recurring.double.intro"))
+    alerts = detect_double_charges(session)
+    open_alerts = [a for a in alerts if not a.dismissed]
+    if open_alerts:
+        _render_double_charges(session, open_alerts, dismiss=True)
+    else:
+        st.info(translate("recurring.double.none"))
+    dismissed = [a for a in alerts if a.dismissed]
+    if dismissed:
+        with st.expander(translate("recurring.double.dismissed")):
+            _render_double_charges(session, dismissed, dismiss=False)
+
+
 def main() -> None:
     """Render the Recurring charges page."""
     apply_profile_language()
@@ -153,6 +209,7 @@ def main() -> None:
                 _render_group(
                     session, dismissed, actions=(("recurring.reconsider", None),)
                 )
+        _double_charges_section(session)
 
 
 if __name__ == "__main__":

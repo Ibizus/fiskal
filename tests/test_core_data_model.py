@@ -720,7 +720,7 @@ def test_upgrade_populated_profile_from_previous_revision(tmp_path: Path) -> Non
     _run_alembic(db_path, "upgrade", "head")
 
     current = _run_alembic(db_path, "current")
-    assert "a1d5c9e3b7f2 (head)" in current.stdout
+    assert "b2e6d4f8a1c3 (head)" in current.stdout
     _run_alembic(db_path, "check")
     with make_engine(f"sqlite:///{db_path}").connect() as connection:
         rule_category = connection.exec_driver_sql(
@@ -762,7 +762,7 @@ def test_downgrade_without_rule_validated_rows_drops_marker(tmp_path: Path) -> N
     _run_alembic(db_path, "downgrade", "-1")
     _run_alembic(db_path, "upgrade", "head")
 
-    assert "a1d5c9e3b7f2 (head)" in _run_alembic(db_path, "current").stdout
+    assert "b2e6d4f8a1c3 (head)" in _run_alembic(db_path, "current").stdout
     _run_alembic(db_path, "check")
 
 
