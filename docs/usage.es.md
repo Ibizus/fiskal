@@ -1,0 +1,264 @@
+# Guía de uso
+
+English version: [User guide](usage.md).
+
+Todo se queda en tu ordenador. Fiskal no tiene cuenta de usuario y no envía
+nada a ningún sitio.
+
+1. [Antes de empezar](#1-antes-de-empezar)
+2. [Instalar y arrancar](#2-instalar-y-arrancar)
+3. [Crear una cuenta](#3-crear-una-cuenta)
+4. [Centros de coste y categorías](#4-centros-de-coste-y-categorías)
+5. [Rutina mensual](#5-rutina-mensual)
+6. [Informes](#6-informes)
+7. [Cargos recurrentes y cargos dobles](#7-cargos-recurrentes-y-cargos-dobles)
+8. [Movimientos manuales, plantillas, efectivo](#8-movimientos-manuales-plantillas-efectivo)
+9. [Ajustes y copia de seguridad](#9-ajustes-y-copia-de-seguridad)
+10. [Preguntas](#10-preguntas)
+11. [Problemas](#11-problemas)
+
+## 1. Antes de empezar
+
+Necesitas un extracto de tu banco. Fiskal lee un solo formato: la exportación
+de movimientos del portal web de Openbank (`.xls`, `.html` o `.htm`). No lo
+abras para volver a guardarlo; se estropea. La exportación tiene como máximo
+1000 movimientos: si tu cuenta tiene mucha actividad, exporta periodos más
+cortos.
+
+- **Movimiento**: una línea del extracto.
+- **Pendiente**: sin revisar. **Validado**: revisado y aceptado.
+- **Centro de coste**: a quién o a qué pertenece (tú, el hogar, un piso).
+- **Categoría**: qué tipo es (alquiler, alimentación).
+
+## 2. Instalar y arrancar
+
+1. Instala Python 3.12+ y [uv](https://docs.astral.sh/uv/getting-started/installation/).
+2. Sigue la [instalación](installation.md) (en inglés).
+3. En una terminal, en la carpeta `fiskal`, ejecuta:
+
+   ```bash
+   uv run streamlit run src/fiskal/ui/launcher.py
+   ```
+
+4. El navegador abre Fiskal. Si no, abre la dirección que muestra la terminal
+   (normalmente `http://localhost:8501`).
+
+Deja la terminal abierta mientras trabajas. Para parar, pulsa `Ctrl+C` en ella.
+
+La barra lateral tiene un selector de **Idioma** (English o Español). Se
+recuerda.
+
+**Tu perfil** es un archivo con todos tus datos. Fiskal lo crea en el primer
+arranque, en tu carpeta personal: `.local/share/Fiskal/default/fiskal.db`. Mira
+el [directorio de perfil local](profile-directory.md) (en inglés).
+
+## 3. Crear una cuenta
+
+1. Abre **Importar** y luego **Cuentas y titulares**.
+2. Escribe el **Nombre de la cuenta**. La **Moneda** es `EUR`; cámbiala si hace
+   falta.
+3. Opcional: **Últimos cuatro dígitos** y **Titulares** (añade antes uno con
+   **Añadir titular**).
+4. Pulsa **Crear cuenta**.
+
+## 4. Centros de coste y categorías
+
+Cada movimiento tiene un centro de coste y una categoría. Fiskal trae los
+centros de coste **Personal** y **Hogar** y una lista de categorías. Basta para
+empezar.
+
+Para añadir un centro de coste, por ejemplo un piso alquilado:
+
+1. **Ajustes** → **Centros de coste** → **+ Crear centro de coste**.
+2. Escribe un **Nombre** y pulsa **Crear centro de coste**.
+
+Las categorías funcionan igual en **Categorías**. Elige el **Tipo** (*Gasto* o
+*Ingreso*). Una categoría de ingreso necesita también un **Origen del
+ingreso**.
+
+Ejemplos:
+
+- Dentista, 60,00: *Personal* + *Salud*.
+- Factura de luz compartida: *Hogar* + *Servicios*.
+- Alquiler que cobras de un piso: *Piso A* + *Ingresos por alquiler*.
+
+Un elemento ya usado se puede desactivar, no eliminar.
+
+## 5. Rutina mensual
+
+### Importar un extracto
+
+1. Abre **Importar**.
+2. Elige la **Cuenta**.
+3. Añade el archivo en **Archivo bancario**.
+4. Pulsa **Importar extracto**.
+
+El **Resumen de la importación** muestra lo añadido. Lee los **Avisos** si
+salen. **Aún pendientes** es lo que debes revisar ahora. Importar un archivo
+dos veces es seguro; nada se duplica.
+
+Para deshacer: **Revertir una importación** → elígela → **Revertir
+importación**.
+
+### Validar
+
+Abre **Validar**.
+
+Primero van las **transferencias entre tus cuentas**. Pulsa **Confirmar par**
+si los dos movimientos son tuyos, o **Rechazar**.
+
+Después, cada movimiento pendiente muestra un **Tipo**, una **Categoría** y un
+**Centro de coste** propuestos:
+
+1. Corrige lo que esté mal. Elige una categoría si no hay ninguna.
+2. Pulsa **Validar**.
+
+Los siguientes 25 movimientos aparecen según avanzas.
+
+**Ahorra tiempo con una regla.** Marca **Crear regla a partir de esta
+corrección** y revisa el **Patrón de la regla** (un texto corto, como el nombre
+de una tienda). Fiskal valida los demás movimientos pendientes que lo
+contienen, y las próximas importaciones también.
+
+**Muchos a la vez.** Pon **Vista** en **Por concepto (guiado)**. Los
+movimientos con la misma descripción se agrupan. Elige tipo, categoría y centro
+de coste y pulsa **Clasificar el grupo**. Si un aviso dice que los importes
+difieren mucho, desmarca **Crear también una regla para esta descripción**.
+¿Error? **Grupos validados recientemente** → **Devolver grupo a pendiente**.
+
+### Revisar tus movimientos
+
+**Movimientos** lista todo. Usa los filtros (**Periodo**, **Cuenta**,
+**Categoría**, **Estado**, **Buscar**). Los totales sobre la tabla cubren todo
+el resultado. Solo se listan los 500 últimos.
+
+- El estado **Validado por regla** muestra lo que aceptaron tus reglas. Para
+  corregir uno, usa **Devolver a la cola**.
+- Para añadir una nota: **Editar un movimiento** → elígelo → **Nota** →
+  guardar. Los importes y fechas del banco no cambian.
+
+### Cerrar el mes
+
+1. Abre **Cierre de mes** y elige el **Mes**.
+2. Pulsa **Cerrar mes**. No debe haber movimientos pendientes.
+
+Un mes cerrado rechaza importaciones. Para cambiarlo: **Reabrir mes**. El
+**Historial** registra cada cierre y reapertura.
+
+## 6. Informes
+
+Abre **Informes**: **Resumen anual**, **Vista por centro de coste** y **Vista
+de ingresos**. Los filtros valen para las tres.
+
+**Vista** tiene dos opciones:
+
+- **Caja**: cada movimiento en su fecha de pago.
+- **Coste real**: los gastos que cubren varios meses se reparten por igual. Un
+  seguro anual de 120,00 muestra 10,00 al mes.
+
+Se dejan fuera los movimientos pendientes, sin clasificar y las transferencias
+internas; la página dice cuántos. **Descargar CSV** guarda la tabla para una
+hoja de cálculo.
+
+## 7. Cargos recurrentes y cargos dobles
+
+Abre **Cargos recurrentes**.
+
+Fiskal **propone** los gastos que se repiten (mensual, trimestral, anual) con un
+importe parecido. Cada propuesta muestra el último cargo y la última subida.
+
+- **Confirmar**: la conservas. Si luego sube el precio, verás un aviso
+  (**Entendido** lo quita).
+- **Descartar**: la ocultas. **Proponer de nuevo** la recupera.
+
+**Inicio** muestra cuántas propuestas esperan revisión. Un cargo mensual
+necesita al menos tres cargos para detectarse. Para cambiarlo, mira **Ajustes**
+→ **Cargos recurrentes**.
+
+**Posibles cargos dobles** lista gastos con la misma descripción y el mismo
+importe exacto, en la misma cuenta y mes. Comprueba tu recibo. Algunas alertas
+son falsas. **Descartar** oculta una; **Mostrar de nuevo** la recupera.
+
+## 8. Movimientos manuales, plantillas, efectivo
+
+**Cuenta en efectivo.** Crea una cuenta (sección 3) y marca **Cuenta en
+efectivo (sin importación bancaria)**.
+
+**Movimiento manual** (uno que no está en ningún extracto):
+
+1. **Movimientos** → **Nuevo movimiento manual**.
+2. Rellena **Cuenta**, **Fecha**, **Descripción**, **Importe**. Los gastos son
+   negativos (`-2.50`); los ingresos, positivos.
+3. Elige **Tipo**, **Categoría**, **Centro de coste**.
+4. Pulsa **Crear movimiento**.
+
+Un aviso de posible duplicado se acepta con **Aplicar de todos modos**. Para
+cambiar o eliminar un movimiento: **Editar un movimiento**.
+
+**Plantilla** (el mismo movimiento cada mes, que no está en el banco):
+
+1. **Ajustes** → **Plantillas** → **+ Crear plantilla**.
+2. Rellena los campos, el **Día del mes** y el **Mes inicial**.
+3. Pulsa **Crear plantilla**.
+
+Se crean los meses desde el mes inicial hasta hoy, y uno más cada mes. No uses
+nunca una plantilla para algo que está en tu extracto.
+
+## 9. Ajustes y copia de seguridad
+
+**Ajustes** tiene seis secciones: **Centros de coste**, **Categorías**,
+**Reglas**, **Plantillas**, **Cargos recurrentes**, **Copia de seguridad**. En
+**Reglas** puedes editar, desactivar o eliminar reglas; las nuevas salen de
+**Validar**.
+
+**Haz una copia de tus datos:**
+
+1. **Ajustes** → **Copia de seguridad**.
+2. Pulsa **Descargar copia de seguridad**.
+3. Guarda el archivo en un sitio seguro, como un disco externo.
+
+Hazla tras cada rutina mensual. El archivo contiene todos tus datos
+financieros; mantenlo privado. Fiskal todavía no restaura copias; guárdala
+igualmente.
+
+## 10. Preguntas
+
+**¿Se envían mis datos a algún sitio?** No.
+
+**¿Puedo importar un archivo dos veces?** Sí. Nada se duplica.
+
+**¿Puedo usar otro banco?** Todavía no. Solo la exportación de Openbank.
+
+**¿Puedo editar un importe o una fecha importados?** No. Puedes editar la nota,
+y el tipo, la categoría y el centro de coste hasta que lo valides a mano.
+
+**He validado mal.** Si fue una regla: **Devolver a la cola**. Si fue un grupo:
+**Devolver grupo a pendiente**. En otro caso solo se puede cambiar la nota.
+
+**¿Por qué no se cierra mi mes?** Tiene movimientos pendientes.
+
+**¿Por qué falta un movimiento en un informe?** Los informes omiten los
+pendientes, los sin clasificar y las transferencias.
+
+**¿Por qué mi categoría no sale en español?** Los nombres que escribes nunca se
+traducen.
+
+## 11. Problemas
+
+| Problema | Qué hacer |
+|---|---|
+| `uv: command not found` | Instala uv: [instalación](installation.md). |
+| El navegador no muestra nada | Abre `http://localhost:8501` o la dirección de la terminal. |
+| Subida rechazada o error al importar | Usa el archivo original de Openbank. No lo vuelvas a guardar. |
+| «añade movimientos a los meses cerrados» | **Cierre de mes** → **Reabrir mes**, importa y vuelve a cerrar. |
+| «Crea una cuenta arriba…» | Crea primero una cuenta (sección 3). |
+| «Elige una categoría antes de confirmar.» | Elige una categoría y pulsa **Validar**. |
+| Error de importe en **Crear movimiento** | Los gastos son negativos (`-30.00`), los ingresos positivos. |
+| Todo está en inglés | Cambia el **Idioma** en la barra lateral. |
+| La página parece atascada | Recarga la pestaña. Lo guardado está a salvo. |
+
+¿Algo que no está aquí? Infórmalo en <https://github.com/Ibizus/fiskal/issues>
+sin extractos reales ni capturas de tus finanzas.
+
+Mira también la [prueba de usabilidad](usability-test.md) (en inglés) y el
+[glosario](../GLOSSARY.md) (en inglés).

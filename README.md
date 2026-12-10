@@ -44,6 +44,8 @@ uv run alembic -c migrations/alembic.ini upgrade head
 
 - [`docs/specification.md`](docs/specification.md) – product specification.
 - [`docs/roadmap.md`](docs/roadmap.md) – scope and ordered task list.
+- [`docs/usage.md`](docs/usage.md) – user guide ([Spanish](docs/usage.es.md)).
+- [`docs/usability-test.md`](docs/usability-test.md) – usability test script.
 - [`GLOSSARY.md`](GLOSSARY.md) – domain terminology.
 - [`docs/adr/`](docs/adr/) – architecture decision records.
 

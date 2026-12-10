@@ -8,6 +8,7 @@ Welcome to the Fiskal documentation.
 - [Glossary](../GLOSSARY.md)
 - [Architecture decision records](adr/)
 - [Installation](installation.md)
-- [Usage](usage.md)
+- [User guide](usage.md) ([Guía de uso](usage.es.md) in Spanish)
+- [Usability test](usability-test.md)
 - [Contributing](contributing.md)
 - [Local profile directory](profile-directory.md)

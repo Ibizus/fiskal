@@ -28,4 +28,4 @@ Fiskal is a Python application managed with [uv](https://docs.astral.sh/uv/).
    uv run pytest
    ```
 
-You are now ready to run Fiskal. See [Usage](usage.md) for next steps.
+You are now ready to run Fiskal. See the [User guide](usage.md) ([Spanish](usage.es.md)) for next steps.
