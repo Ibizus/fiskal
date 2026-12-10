@@ -678,22 +678,61 @@ def test_revert_removes_import_and_transactions(
     assert session.get(Import, result.import_id) is None
 
 
-def test_revert_refused_when_a_transaction_is_validated(
+def test_revert_deletes_validated_transactions_and_reports_counts(
     session, account, default_options, tmp_path
 ) -> None:
-    """A validated transaction blocks whole-import revert."""
+    """Validated transactions no longer block revert; the counts are returned."""
     path = tmp_path / "statement.xls"
     write_statement(default_options, path)
     result = import_statement(
         session, OpenbankImporter(), account, "statement.xls", path.read_bytes()
     )
+    total = session.query(Transaction).count()
     txn = session.query(Transaction).first()
     assert txn is not None
     txn.status = TransactionStatus.VALIDATED.value
     session.commit()
 
-    with pytest.raises(ImportRevertError):
+    impact = revert_import(session, result.import_id)
+
+    assert impact.movement_count == total
+    assert impact.validated_count == 1
+    assert impact.paired_count == 0
+    assert session.query(Transaction).count() == 0
+    assert session.get(Import, result.import_id) is None
+
+
+def test_revert_is_atomic_when_deletion_fails(
+    session, account, default_options, tmp_path, monkeypatch
+) -> None:
+    """A failure midway leaves the import and its movements untouched."""
+    path = tmp_path / "statement.xls"
+    write_statement(default_options, path)
+    result = import_statement(
+        session, OpenbankImporter(), account, "statement.xls", path.read_bytes()
+    )
+    total = session.query(Transaction).count()
+    txn = session.query(Transaction).first()
+    assert txn is not None
+    txn.status = TransactionStatus.VALIDATED.value
+    session.commit()
+
+    real_delete = session.delete
+    calls = {"n": 0}
+
+    def flaky_delete(instance):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise RuntimeError("boom")
+        real_delete(instance)
+
+    monkeypatch.setattr(session, "delete", flaky_delete)
+    with pytest.raises(RuntimeError):
         revert_import(session, result.import_id)
+    monkeypatch.undo()
+
+    assert session.query(Transaction).count() == total
+    assert session.get(Import, result.import_id) is not None
 
 
 def test_revert_missing_import_raises(session) -> None:

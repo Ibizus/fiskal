@@ -10,12 +10,15 @@ from fiskal.importers import (
     ImporterError,
     ImportRevertError,
     OpenbankImporter,
+    RevertImpact,
     import_statement,
+    preview_revert,
     revert_import,
 )
 from fiskal.importers.base import (
     ClosedMonthImportError,
     ClosedMonthRevertError,
+    ImportNotFoundError,
     ImportSummary,
 )
 from fiskal.month_close import format_months
@@ -192,6 +195,20 @@ def _render_import(session: Session) -> None:
         _render_summary(st.session_state["import_summary"])
 
 
+def _render_revert_impact(impact: RevertImpact) -> None:
+    st.warning(translate("import.revert_warning"))
+    st.write(
+        translate("import.revert_impact_movements").format(count=impact.movement_count)
+    )
+    st.write(
+        translate("import.revert_impact_validated").format(count=impact.validated_count)
+    )
+    st.write(translate("import.revert_impact_paired").format(count=impact.paired_count))
+    if impact.paired_count:
+        st.write(translate("import.revert_impact_pairs"))
+    st.write(translate("import.revert_keeps_rules"))
+
+
 def _render_revert(session: Session) -> None:
     imports = list_imports(session)
     if not imports:
@@ -201,12 +218,32 @@ def _render_revert(session: Session) -> None:
     selected = st.selectbox(
         translate("import.revert_select"),
         imports,
+        index=None,
+        placeholder=translate("import.revert_placeholder"),
         format_func=_import_label,
         key="revert_import_select",
     )
-    if st.button(translate("import.revert_button")):
+    if selected is None:
+        return
+    try:
+        impact = preview_revert(session, selected.id)
+    except ClosedMonthRevertError as exc:
+        reason = translate("import.error.revert_month_closed").format(
+            month=format_months([exc.month])
+        )
+        st.error(f"{translate('import.revert_error')} {reason}")
+        return
+    except ImportNotFoundError:
+        reason = translate("import.error.revert_not_found")
+        st.error(f"{translate('import.revert_error')} {reason}")
+        return
+    _render_revert_impact(impact)
+    confirmed = st.checkbox(
+        translate("import.revert_confirm"), key=f"revert_confirm_{selected.id}"
+    )
+    if st.button(translate("import.revert_button"), disabled=not confirmed):
         try:
-            revert_import(session, selected.id)
+            result = revert_import(session, selected.id)
         except ClosedMonthRevertError as exc:
             reason = translate("import.error.revert_month_closed").format(
                 month=format_months([exc.month])
@@ -217,7 +254,15 @@ def _render_revert(session: Session) -> None:
             st.error(f"{translate('import.revert_error')} {exc}")
             return
         st.session_state.pop("import_summary", None)
-        flash("success", translate("import.revert_success"))
+        flash(
+            "success",
+            translate("import.revert_success").format(
+                movements=result.movement_count,
+                validated=result.validated_count,
+                paired=result.paired_count,
+                released=result.released_partner_count,
+            ),
+        )
         st.rerun()
 
 
