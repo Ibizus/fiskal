@@ -104,3 +104,11 @@ The following areas require captain approval before changing:
 - `scripts/guard_personal_data.py`
 
 See [`AGENTS.md`](../AGENTS.md) for more details.
+
+## Environment variables
+
+- `FISKAL_DB_URL`: SQLAlchemy SQLite URL of the profile database the UI uses,
+  instead of the default under `~/.local/share/Fiskal/default/`. Useful for
+  tests and the [usability test](usability-test.md).
+- `FISKAL_MIGRATION_URL`: database that `alembic upgrade head` migrates; by
+  default `./fiskal-migration-check.db` in the current folder.

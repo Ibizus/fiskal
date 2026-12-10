@@ -58,7 +58,9 @@ keep transactions, and report by category and cost center.
     (confirm and dismiss stored), its configurable thresholds in Settings, its
     notices (page and Home) and the possible double-charge alert (dismissals
     stored) are done.
-11. User documentation and usability test.
+11. User documentation and usability test. The task-based user guide (English
+    and Spanish) and the usability test script are done; running the test and
+    acting on its findings come next.
 
 ## Optional modules (after the core)
 
