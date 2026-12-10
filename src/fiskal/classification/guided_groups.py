@@ -147,11 +147,6 @@ def is_wide_spread(min_abs_minor: int, max_abs_minor: int) -> bool:
     return max_abs_minor >= WIDE_SPREAD_FACTOR * min_abs_minor and max_abs_minor > 0
 
 
-def direction_of(amount_minor: int) -> GroupDirection:
-    """Return the group side of an amount: zero and positive are income."""
-    return GroupDirection.INCOME if amount_minor >= 0 else GroupDirection.EXPENSE
-
-
 def pending_proposals(session: Session) -> list[PairProposal]:
     """Return the open internal-transfer proposals among pending movements."""
     pending_ids = list(

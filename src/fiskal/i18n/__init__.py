@@ -28,11 +28,6 @@ def set_active_locale(locale: str) -> None:
     _active["locale"] = locale
 
 
-def get_active_locale() -> str:
-    """Return the locale ``translate`` uses when no locale is passed."""
-    return _active["locale"]
-
-
 def _load_catalog(locale: str) -> dict[str, str]:
     """Load the translation catalog for ``locale``.
 
