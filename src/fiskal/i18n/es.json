@@ -508,6 +508,7 @@
   "validate.empty": "Nada que validar.",
   "validate.go_to_settings": "Abrir Ajustes",
   "validate.history": "Sugerencia del historial",
+  "validate.no_active_cost_center": "No hay ningún centro de coste activo. Activa o crea uno en Ajustes para clasificar tus movimientos.",
   "validate.no_cost_center": "Todavía no has creado ningún centro de coste. Crea uno en Ajustes (por ejemplo uno por inmueble o actividad) para clasificar tus movimientos.",
   "validate.page_limit": "Se muestran los primeros {shown} de {total} movimientos pendientes. Valídalos para ver los siguientes.",
   "validate.pair_confirmed": "Par de transferencia interna confirmado.",

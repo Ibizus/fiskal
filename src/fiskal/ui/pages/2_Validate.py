@@ -17,7 +17,7 @@ from fiskal.classification import (
     validate_and_create_rule,
     validate_transaction,
 )
-from fiskal.db.models import Account, Category, CostCenter, Person, Transaction
+from fiskal.db.models import Category, CostCenter, Person, Transaction
 from fiskal.domain.enums import TransactionType
 from fiskal.domain.rule_matching import RuleValidationError
 from fiskal.domain.transfer_pairing import PairingError, PairProposal
@@ -81,10 +81,7 @@ def _render_transaction(
         if cost_center_id is None:
             cost_center_id = suggestion.preselected.cost_center_id
     if cost_center_id is None:
-        account = session.get(Account, txn.account_id)
-        cost_center_id = (
-            account.default_cost_center_id if account is not None else None
-        ) or personal_cost_center_id(cost_centers)
+        cost_center_id = personal_cost_center_id(cost_centers)
 
     caption = (
         f"{account_names.get(txn.account_id, '')} · "
@@ -305,7 +302,7 @@ def main() -> None:
     show_flashes()
     with open_session() as session:
         if not list_cost_centers(session):
-            st.info(translate("validate.no_cost_center"))
+            st.info(translate("validate.no_active_cost_center"))
             show_settings_link()
         render_progress(session)
         view = st.radio(

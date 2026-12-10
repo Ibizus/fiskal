@@ -508,6 +508,7 @@
   "validate.empty": "Nothing to validate.",
   "validate.go_to_settings": "Open Settings",
   "validate.history": "History suggestion",
+  "validate.no_active_cost_center": "No active cost center. Activate or create one in Settings to classify your movements.",
   "validate.no_cost_center": "You have not created any cost center yet. Create one in Settings (for example one per property or per activity) to classify your movements.",
   "validate.page_limit": "Showing the first {shown} of {total} pending movements. Validate them to see the next ones.",
   "validate.pair_confirmed": "Internal transfer pair confirmed.",

@@ -337,13 +337,35 @@ def test_validate_defaults_to_personal_cost_center_without_banner(
 ) -> None:
     """Built-in cost centers hide the banner and Personal is preselected."""
     (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        by_key = {c.name_key: c.id for c in list_cost_centers(session)}
+        for account in session.execute(select(Account)).scalars():
+            account.default_cost_center_id = by_key["costcenter.household"]
+        session.commit()
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert app.selectbox(key=f"validate_{txn_id}_cost_center").value is not None
-    assert "validate.no_cost_center" not in [info.value for info in app.info]
-    assert not any("cost center yet" in info.value for info in app.info)
+    selected = app.selectbox(key=f"validate_{txn_id}_cost_center").value
+    assert selected is not None
+    assert selected.id == by_key["costcenter.personal"]
+    assert not any("cost center" in info.value for info in app.info)
+
+
+def test_validate_banner_when_no_active_cost_center(isolated_profile: Path) -> None:
+    """With every cost center deactivated the banner asks to activate one."""
+    _seed_pending(isolated_profile, [-1000])
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        for cost_center in list_cost_centers(session):
+            cost_center.is_active = False
+        session.commit()
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert any(info.value.startswith("No active cost center.") for info in app.info)
 
 
 def test_incompatible_category_error_is_plain_and_translated() -> None:
