@@ -1,4 +1,4 @@
-"""Settings page: cost centers, categories, rules, templates and backup."""
+"""Settings page: catalogs, rules, templates, recurring thresholds and backup."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from fiskal.ui.session import open_session
 from fiskal.ui.settings_backup import render_backup
 from fiskal.ui.settings_categories import render_categories
 from fiskal.ui.settings_cost_centers import render_cost_centers
+from fiskal.ui.settings_recurring import render_recurring
 from fiskal.ui.settings_rules import render_rules
 from fiskal.ui.settings_templates import render_templates
 
@@ -19,6 +20,7 @@ SECTIONS = {
     "categories": ("settings.tab_categories", render_categories),
     "rules": ("settings.tab_rules", render_rules),
     "templates": ("settings.tab_templates", render_templates),
+    "recurring": ("settings.tab_recurring", render_recurring),
     "backup": ("settings.tab_backup", render_backup),
 }
 

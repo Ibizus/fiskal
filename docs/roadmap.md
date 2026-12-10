@@ -55,8 +55,8 @@ keep transactions, and report by category and cost center.
     done (closed months, reopen log, enforcement in import, reclassification
     and pairing, acknowledged manual changes), the manual backup (a download
     from Settings) and the recurring-charge detector with its report page
-    (confirm and dismiss stored; fixed thresholds) are done; configurable
-    thresholds, notices and the double-charge alert remain.
+    (confirm and dismiss stored), its configurable thresholds in Settings and its
+    notices (page and Home) are done; the double-charge alert remains.
 11. User documentation and usability test.
 
 ## Optional modules (after the core)

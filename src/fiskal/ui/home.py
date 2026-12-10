@@ -5,6 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from fiskal.i18n import translate
+from fiskal.reports.recurring_charges import pending_proposal_count
 from fiskal.services import home_overview
 from fiskal.ui.messages import show_flashes
 from fiskal.ui.session import open_session
@@ -27,6 +28,7 @@ def render_home() -> None:
     show_flashes()
     with open_session() as session:
         overview = home_overview(session)
+        recurring_pending = pending_proposal_count(session)
 
     pending_col, import_col = st.columns(2)
     pending_col.metric(
@@ -40,6 +42,17 @@ def render_home() -> None:
         else translate("home.no_import")
     )
     import_col.metric(translate("home.last_import"), last_import)
+
+    if recurring_pending:
+        st.warning(
+            translate("home.recurring_alert").format(count=recurring_pending),
+            icon="🔁",
+        )
+        st.page_link(
+            "pages/7_Recurring_charges.py",
+            label=translate("nav.recurring_charges"),
+            icon="🔁",
+        )
 
     st.subheader(translate("home.links"))
     for path, label_key, icon in WORKING_PAGES:

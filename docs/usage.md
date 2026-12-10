@@ -701,12 +701,12 @@ can see what you pay regularly and when the price went up.
 
 Fiskal groups your expense movements by counterparty (ignoring case,
 punctuation and reference numbers) and currency. Within a group it clusters the
-charges by amount: charges within 10% of each other (the smallest is at most 10%
-below the largest) form one cluster. A cluster is proposed when:
+charges by amount: charges within the amount tolerance, 10% by default (the smallest is at
+most that much below the largest), form one cluster. A cluster is proposed when:
 
 - every gap between its consecutive charges is about a month or every gap is
   about three months, and it has at least 3 charges; or every gap is about a
-  year and it has at least 2 charges.
+  year and it has at least 2 charges (these minimums are the defaults).
 
 Only charges are considered: income, refunds, internal transfers and the
 movements generated from recurring templates are left out (a template is
@@ -722,8 +722,23 @@ list; **Dismiss** hides it under *Dismissed proposals*, where **Propose again**
 brings it back. The decision is stored by counterparty and currency, so
 re-importing a statement or adding new movements never loses it. Recording a
 decision never changes a movement and is allowed on closed months. A confirmed
-charge stays listed while the detector still finds it in your movements. The
-thresholds are fixed for now.
+charge stays listed while the detector still finds it in your movements.
+
+### Thresholds and notices
+
+**Settings > Recurring charges** holds the detector thresholds: the amount
+tolerance (default 10%, 0 to 30), the minimum charges for a monthly or
+quarterly proposal (default 3, 2 to 12) and the minimum charges for a yearly
+proposal (default 2, 2 to 12). The defaults catch only the evident cases; a
+change applies the next time the page is shown and never touches your
+decisions.
+
+Two notices appear at the top of the **Recurring charges** page. One counts
+the proposals pending review (neither confirmed nor dismissed); **Home** shows
+the same count as a small alert with a link to the page. The other appears when
+a confirmed charge shows an increase that appeared after you confirmed it; **Got
+it** acknowledges it. Confirming a charge acknowledges the increases it already
+shows. There are no external notifications.
 
 The detector only catches evident cases. Its limits:
 

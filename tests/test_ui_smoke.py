@@ -37,6 +37,7 @@ from fiskal.db.session import build_session_factory
 from fiskal.domain.enums import CategoryKind, TransactionStatus, TransactionType
 from fiskal.i18n import set_active_locale
 from fiskal.profile_settings import get_language, set_language
+from fiskal.reports.recurring_charges import load_detection_settings
 from fiskal.services import list_categories
 from tests.support.factories import _account, _category, _person, _transaction
 
@@ -622,6 +623,7 @@ def test_settings_page_renders_seed_items_with_help(isolated_profile: Path) -> N
         "Categories",
         "Rules",
         "Templates",
+        "Recurring charges",
         "Backup",
     ]
     captions = [caption.value for caption in app.caption]
@@ -1463,3 +1465,19 @@ def test_settings_edit_hides_income_source_for_expense(
     keys = [s.key for s in app.selectbox]
     assert f"settings_cat_{income_id}_source" in keys
     assert f"settings_cat_{expense_id}_source" not in keys
+
+
+def test_settings_saves_recurring_thresholds(isolated_profile: Path) -> None:
+    """The recurring thresholds are saved from Settings and validated."""
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+    _open_section(app, "recurring")
+    app.number_input[0].set_value(20)
+    app.number_input[1].set_value(4)
+    app.button[0].click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "Thresholds saved." in [s.value for s in app.success]
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        stored = load_detection_settings(session)
+    assert (stored.amount_tolerance_percent, stored.min_occurrences) == (20, 4)

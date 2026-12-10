@@ -485,8 +485,12 @@ decimal amounts and the currency in its own column.
 
 The **Recurring charges** report is implemented: it lists the detector's
 proposals and the confirmed recurring charges with the date and amount of the
-last increase. Thresholds are fixed constants for now; configurable thresholds,
-Home notices and the possible double-charge alert are not implemented yet. The
+last increase. The amount tolerance and the minimum occurrences are profile
+settings (defaults 10%, 3 and 2 for yearly) edited in Settings and validated
+in the domain layer. Notices are implemented: pending proposals show on the
+page and as a Home alert, and an increase of a confirmed charge shows until
+acknowledged (stored in `profile_settings`, no new table). The possible
+double-charge alert is not implemented yet. The
 detector considers only expense movements and leaves out internal transfers and
 movements generated from recurring templates. Confirmations and dismissals are
 stored per normalized counterparty and currency in `recurring_charge_decisions`
