@@ -157,8 +157,9 @@ de ingresos**. Los filtros valen para las tres.
 - **Coste real**: los gastos que cubren varios meses se reparten por igual. Un
   seguro anual de 120,00 muestra 10,00 al mes.
 
-Se dejan fuera los movimientos pendientes, sin clasificar y las transferencias
-internas; la página dice cuántos. **Descargar CSV** guarda la tabla para una
+Se dejan fuera los movimientos pendientes, sin clasificar, las transferencias
+internas y los gastos de la cuenta en efectivo (sección 8); la página dice
+cuántos. **Descargar CSV** guarda la tabla para una
 hoja de cálculo.
 
 ## 7. Cargos recurrentes y cargos dobles

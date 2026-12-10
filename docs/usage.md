@@ -151,8 +151,8 @@ view**. Filters apply to all three.
 - **Real cost**: costs set to cover several months are spread evenly. A yearly
   120.00 insurance shows 10.00 a month.
 
-Pending, unclassified and internal-transfer movements are left out; the page
-says how many. **Download CSV** saves the table for a spreadsheet.
+Pending, unclassified and internal-transfer movements, and expenses in a cash
+account (section 8), are left out; the page says how many. **Download CSV** saves the table for a spreadsheet.
 
 ## 7. Recurring charges and double charges
 
