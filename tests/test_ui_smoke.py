@@ -102,6 +102,7 @@ def test_home_page_links_to_working_pages(isolated_profile: Path) -> None:
         "Settings",
         "Reports",
         "Month close",
+        "Recurring charges",
     ]
 
 

@@ -590,3 +590,35 @@ class MonthCloseEvent(Base):
             name="ck_month_close_events_action",
         ),
     )
+
+
+class RecurringChargeDecision(Base):
+    """The user's decision on a proposed recurring charge.
+
+    The decision is keyed by the normalized counterparty and the currency, not
+    by transaction ids, so it survives re-imports and new movements. It is user
+    data: it never touches imported movements and is allowed on closed months.
+    """
+
+    __tablename__ = "recurring_charge_decisions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    counterparty_key: Mapped[str] = mapped_column(String(255))
+    currency_code: Mapped[str] = mapped_column(String(3))
+    decision: Mapped[str] = mapped_column(String(10))
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(UTC),
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "counterparty_key",
+            "currency_code",
+            name="uq_recurring_charge_decisions_key",
+        ),
+        CheckConstraint(
+            "decision IN ('confirmed', 'dismissed')",
+            name="ck_recurring_charge_decisions_decision",
+        ),
+    )

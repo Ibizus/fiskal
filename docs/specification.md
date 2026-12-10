@@ -483,8 +483,14 @@ never added together; each currency is reported separately. All three
 implemented reports can be downloaded as CSV with English headers, plain
 decimal amounts and the currency in its own column.
 
-The recurring-charge report is not implemented yet; it belongs to the
-month-close and detector task.
+The **Recurring charges** report is implemented: it lists the detector's
+proposals and the confirmed recurring charges with the date and amount of the
+last increase. Thresholds are fixed constants for now; configurable thresholds,
+Home notices and the possible double-charge alert are not implemented yet. The
+detector considers only expense movements and leaves out internal transfers and
+movements generated from recurring templates. Confirmations and dismissals are
+stored per normalized counterparty and currency in `recurring_charge_decisions`
+and are allowed on closed months.
 
 Deviation alerts and manual budget caps are deferred to a later version; they
 are a query layer on top and require no model change.

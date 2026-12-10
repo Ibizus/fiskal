@@ -13,7 +13,7 @@ Fiskal is organized into packages with clear responsibilities.
 | `entries` | Manual entries and recurring templates, including monthly generation and the possible-duplicate lookup. |
 | `backup` | Manual backup: a consistent copy of the profile database built with the SQLite online backup API (module `backup.py`); the Settings Backup section only offers it as a download. |
 | `month_close` | Closed months and the close, reopen and manual-change log (module `month_close.py`). Every service that writes transactions asks it whether a month is closed; the Month close page only calls it. |
-| `reports` | Builders that aggregate domain data into report structures. |
+| `reports` | Builders that aggregate domain data into report structures, including the recurring-charge report and its stored decisions. |
 | `ui` | Streamlit pages and launch helpers. Pages contain no business logic. |
 | `i18n` | Translation catalogs and lookup helpers. |
 
