@@ -28,6 +28,8 @@ from tests.support.factories import (
 )
 
 YEAR = 2024
+WITHDRAWAL = 5000
+INCOME_AMOUNT = 2000
 
 
 def _expense_category(session: Session, key: str = "category.food") -> Category:
@@ -570,3 +572,82 @@ def test_calendar_year_anchor_keeps_the_payment_year_selectable(
     assert this_year in options
     assert this_year + 1 not in options
     assert default == this_year
+
+
+def _cash_account(session: Session):
+    account = _account(session, name="Wallet")
+    account.is_cash = True
+    session.commit()
+    return account
+
+
+def _bank_withdrawal(session: Session, bank, misc, kind: TransactionType):
+    return _transaction(
+        session,
+        account=bank,
+        category=misc,
+        amount_minor=-WITHDRAWAL,
+        transaction_type=kind,
+        status=TransactionStatus.VALIDATED,
+        operation_date=date(YEAR, 3, 10),
+    )
+
+
+def test_withdrawal_is_counted_once_with_cash_expense_left_out(
+    session: Session,
+) -> None:
+    """The bank withdrawal counts; the matching cash-account expense does not."""
+    bank = _account(session)
+    wallet = _cash_account(session)
+    misc = _expense_category(session, "category.miscellaneous")
+    food = _expense_category(session)
+    _bank_withdrawal(session, bank, misc, TransactionType.EXPENSE)
+    _expense(session, wallet, food, -WITHDRAWAL, month=3)
+
+    report = build_yearly_report(session, YEAR, view=ReportView.CASH)
+
+    summary = report.summaries[0]
+    assert sum(line.total_minor for line in summary.expense_lines) == -WITHDRAWAL
+    assert _line_total(summary.expense_lines, misc.id) == -WITHDRAWAL
+    assert _line_total(summary.expense_lines, food.id) == 0
+    assert report.excluded.cash_expense == 1
+    assert report.excluded.total == 1
+
+
+def test_cash_account_income_is_counted(session: Session) -> None:
+    """Income in a cash account counts as income."""
+    wallet = _cash_account(session)
+    work = _income_category(session)
+    _transaction(
+        session,
+        account=wallet,
+        category=work,
+        amount_minor=INCOME_AMOUNT,
+        transaction_type=TransactionType.INCOME,
+        status=TransactionStatus.VALIDATED,
+        operation_date=date(YEAR, 4, 1),
+    )
+
+    report = build_yearly_report(session, YEAR, view=ReportView.CASH)
+
+    assert _line_total(report.summaries[0].income_lines, work.id) == INCOME_AMOUNT
+    assert report.excluded.cash_expense == 0
+
+
+def test_withdrawal_marked_as_savings_is_not_counted_as_spending(
+    session: Session,
+) -> None:
+    """A withdrawal set to savings leaves spending empty, even with cash spend."""
+    bank = _account(session)
+    wallet = _cash_account(session)
+    misc = _expense_category(session, "category.miscellaneous")
+    food = _expense_category(session)
+    _bank_withdrawal(session, bank, misc, TransactionType.SAVINGS_INVESTMENT)
+    _expense(session, wallet, food, -WITHDRAWAL, month=3)
+
+    report = build_yearly_report(session, YEAR, view=ReportView.CASH)
+
+    summary = report.summaries[0]
+    assert summary.expense_lines == ()
+    assert summary.savings_total_minor == -WITHDRAWAL
+    assert report.excluded.cash_expense == 1

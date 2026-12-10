@@ -4,7 +4,8 @@ The yearly summary is a matrix of categories by month for one chosen year.
 Expense and income movements are kept apart; savings and investments appear in
 a separate block. Internal transfers are not counted, refunds net against their
 category, and unclassified or pending movements are excluded with a reported
-count.
+count. Expense movements of cash accounts are excluded too (the bank cash
+withdrawal is the expense), while cash-account income counts normally.
 
 Cash view puts every movement on its operation date. Real-cost view spreads a
 prorated movement evenly across the months of its proration period; a movement
@@ -24,7 +25,11 @@ from sqlalchemy.orm import Session
 
 from fiskal.db.models import Category, Transaction
 from fiskal.domain.enums import TransactionStatus, TransactionType
-from fiskal.reports.helpers import TransactionFilter, matching_transactions
+from fiskal.reports.helpers import (
+    TransactionFilter,
+    cash_account_ids,
+    matching_transactions,
+)
 from fiskal.reports.proration import (
     Month,
     month_of,
@@ -43,11 +48,17 @@ class ExcludedMovements:
     internal_transfer: int = 0
     unclassified: int = 0
     pending: int = 0
+    cash_expense: int = 0
 
     @property
     def total(self) -> int:
         """The number of movements left out for any reason."""
-        return self.internal_transfer + self.unclassified + self.pending
+        return (
+            self.internal_transfer
+            + self.unclassified
+            + self.pending
+            + self.cash_expense
+        )
 
     def count(self, reason: str) -> ExcludedMovements:
         """Return a copy with ``reason`` incremented by one."""
@@ -55,13 +66,27 @@ class ExcludedMovements:
             return replace(self, internal_transfer=self.internal_transfer + 1)
         if reason == "unclassified":
             return replace(self, unclassified=self.unclassified + 1)
+        if reason == "cash_expense":
+            return replace(self, cash_expense=self.cash_expense + 1)
         return replace(self, pending=self.pending + 1)
 
 
-def exclusion_reason(txn: Transaction) -> str | None:
-    """Return why a movement is left out, or ``None`` when it is counted."""
+def exclusion_reason(
+    txn: Transaction, cash_account_ids: frozenset[UUID] = frozenset()
+) -> str | None:
+    """Return why a movement is left out, or ``None`` when it is counted.
+
+    Cash is counted once: the bank withdrawal is the expense, so expense and
+    refund movements of a cash account (``cash_account_ids``) are left out.
+    Cash-account income still counts, because it never passed through the bank.
+    """
     if txn.transaction_type == TransactionType.INTERNAL_TRANSFER.value:
         return "internal_transfer"
+    if txn.account_id in cash_account_ids and txn.transaction_type in (
+        TransactionType.EXPENSE.value,
+        TransactionType.REFUND.value,
+    ):
+        return "cash_expense"
     if txn.category_id is None:
         return "unclassified"
     if txn.status == TransactionStatus.PENDING.value:
@@ -211,9 +236,10 @@ def build_yearly_report(
     income: dict[str, dict[UUID, list[int]]] = {}
     savings: dict[str, list[int]] = {}
     excluded = ExcludedMovements()
+    cash_ids = cash_account_ids(session)
 
     for txn in movements:
-        reason = exclusion_reason(txn)
+        reason = exclusion_reason(txn, cash_ids)
         if reason is not None:
             if year_start <= txn.operation_date <= year_end:
                 excluded = excluded.count(reason)

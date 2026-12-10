@@ -188,11 +188,11 @@ saldos y de sus comprobaciones. Crea una cuenta (sección 3) y marca **Cuenta
 en efectivo (sin importación bancaria)**; después añade los gastos como
 movimientos manuales.
 
-Los informes cuentan los movimientos de la cuenta en efectivo como gasto real.
-La retirada de efectivo del banco también es un gasto (categoría *Varios*), así
-que anotar las dos cosas cuenta el mismo dinero dos veces. Para evitarlo, al
-validar la retirada pon su **Tipo** en *Ahorro / inversión*: los informes la
-muestran en un bloque aparte, no en los gastos.
+El efectivo se cuenta una sola vez. La retirada de efectivo del banco es el
+gasto (categoría *Varios*); si no quieres que cuente como gasto, pon su **Tipo**
+en *Ahorro / inversión*. Los gastos de la cuenta en efectivo son solo para que
+los veas y filtres: los informes no los suman y indican cuántos han dejado
+fuera. Los ingresos de la cuenta en efectivo cuentan como ingresos.
 
 **Movimiento manual** (uno que no está en ningún extracto):
 

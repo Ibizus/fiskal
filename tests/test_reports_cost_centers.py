@@ -410,3 +410,37 @@ def test_movements_in_two_currencies_are_grouped(session: Session) -> None:
     usd_line = _line_by_center(report.summaries[1].lines, home.id)
     assert eur_line.expense_minor == eur
     assert usd_line.expense_minor == usd
+
+
+def test_cash_account_expenses_are_left_out_and_reported(session: Session) -> None:
+    """Cash-account expenses do not add to the totals; income does."""
+    wallet = _account(session, name="Wallet")
+    wallet.is_cash = True
+    session.commit()
+    home = _cost_center(session, key="costcenter.household")
+    food = _expense_category(session)
+    work = _income_category(session)
+    cash_income = 300
+    for amount, kind, category in (
+        (-1000, TransactionType.EXPENSE, food),
+        (cash_income, TransactionType.INCOME, work),
+    ):
+        _transaction(
+            session,
+            account=wallet,
+            category=category,
+            cost_center=home,
+            amount_minor=amount,
+            transaction_type=kind,
+            status=TransactionStatus.VALIDATED,
+            operation_date=date(2024, 3, 15),
+        )
+
+    report = build_cost_center_report(
+        session, view=ReportView.CASH, from_date=YEAR_START, to_date=YEAR_END
+    )
+
+    line = _line_by_center(report.summaries[0].lines, home.id)
+    assert line.expense_minor == 0
+    assert line.income_minor == cash_income
+    assert report.excluded.cash_expense == 1

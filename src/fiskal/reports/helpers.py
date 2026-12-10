@@ -14,7 +14,7 @@ from uuid import UUID
 from sqlalchemy import Select, case, func, select
 from sqlalchemy.orm import Session
 
-from fiskal.db.models import Category, Transaction
+from fiskal.db.models import Account, Category, Transaction
 from fiskal.domain.enums import TransactionType
 
 _INCOME_EXPENSE_TYPES = (
@@ -29,6 +29,13 @@ _EXPENSE_TYPES = (
 )
 
 DATE_SHORTCUTS = ("this_month", "last_month", "this_year", "last_year")
+
+
+def cash_account_ids(session: Session) -> frozenset[UUID]:
+    """Return the ids of cash accounts (``is_cash``)."""
+    return frozenset(
+        session.execute(select(Account.id).where(Account.is_cash.is_(True))).scalars()
+    )
 
 
 def income_expense_transactions() -> Select[tuple[Transaction]]:

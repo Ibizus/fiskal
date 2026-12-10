@@ -3,9 +3,9 @@
 The cost-center view shows income, expenses and balance for every cost center
 over a chosen period, grouped by currency. Income and expenses are the same
 counted movements as everywhere else: internal transfers, unclassified and
-pending rows are excluded and reported, and refunds net against their expense
-category. Savings and investment movements are not part of income or expenses,
-so they are not part of this view either.
+pending rows and cash-account expenses are excluded and reported, and refunds
+net against their expense category. Savings and investment movements are not
+part of income or expenses, so they are not part of this view either.
 
 Cash view puts every movement on its operation date. Real-cost view spreads a
 prorated movement across the months of its period and keeps only the parts that
@@ -25,7 +25,11 @@ from sqlalchemy.orm import Session
 
 from fiskal.db.models import Category, CostCenter, Transaction
 from fiskal.domain.enums import TransactionType
-from fiskal.reports.helpers import TransactionFilter, matching_transactions
+from fiskal.reports.helpers import (
+    TransactionFilter,
+    cash_account_ids,
+    matching_transactions,
+)
 from fiskal.reports.proration import Month, proration_months, split_across_months
 from fiskal.reports.views import ReportView
 from fiskal.reports.yearly_summary import ExcludedMovements, exclusion_reason
@@ -189,10 +193,11 @@ def build_cost_center_report(
     detail_income: dict[str, int] = {}
     detail_expense: dict[str, int] = {}
     excluded = ExcludedMovements()
+    cash_ids = cash_account_ids(session)
 
     for txn in movements:
         selected = selected_ids is None or txn.id in selected_ids
-        reason = exclusion_reason(txn)
+        reason = exclusion_reason(txn, cash_ids)
         if reason is not None:
             if selected and _in_period(txn.operation_date, from_date, to_date):
                 excluded = excluded.count(reason)

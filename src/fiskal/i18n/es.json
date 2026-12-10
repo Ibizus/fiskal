@@ -236,6 +236,7 @@
   "reports.cost_center_view": "Vista por centro de coste",
   "reports.download_csv": "Descargar CSV",
   "reports.excluded": "{total} movimientos fuera: {internal} transferencias internas, {unclassified} sin clasificar, {pending} pendientes.",
+  "reports.excluded_cash": "{count} movimientos de gasto de la cuenta en efectivo no se cuentan: la retirada de efectivo del banco ya es el gasto.",
   "reports.income.earned": "Ganados",
   "reports.income.help": "Ingresos de {year} por fecha de operación, divididos en trabajo (nómina y prestaciones), alquiler, ganados (trabajo más alquiler) y otras entradas. Se aplican los filtros de cuenta, categoría y centro de coste; los movimientos pendientes y sin clasificar se excluyen, y cada moneda se muestra por separado. El selector de vista no se aplica.",
   "reports.income.holder": "Titular",

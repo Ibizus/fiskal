@@ -236,6 +236,7 @@
   "reports.cost_center_view": "Cost-center view",
   "reports.download_csv": "Download CSV",
   "reports.excluded": "{total} movements left out: {internal} internal transfers, {unclassified} unclassified, {pending} pending.",
+  "reports.excluded_cash": "{count} cash-account expense movements not counted: the bank cash withdrawal is already the expense.",
   "reports.income.earned": "Earned",
   "reports.income.help": "Income in {year} by operation date, split into labor (work and benefits), rental, earned (labor plus rental) and other inflows. The account, category and cost center filters apply; pending and unclassified movements are left out, and each currency is shown separately. The view selector does not apply.",
   "reports.income.holder": "Holder",
