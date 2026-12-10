@@ -423,10 +423,11 @@ Six Streamlit pages in the core:
    at once (OR inside one filter, AND across filters), and an operation-date
    range with this-month, last-month, this-year and last-year shortcuts.
    Totals for the whole filtered result — number of movements, income,
-   expenses and balance — are shown above the table. These totals show the filtered movements as they are, including cash-account expenses. Unclassified movements
-   match only while the category and cost center filters are empty. Full
-   editing and deletion apply only to manual and template-generated rows;
-   imported bank data stays immutable (ADR 0007).
+   expenses and balance — are shown above the table. These totals show the
+   filtered movements as they are, including cash-account expenses.
+   Unclassified movements match only while the category and cost center
+   filters are empty. Full editing and deletion apply only to manual and
+   template-generated rows; imported bank data stays immutable (ADR 0007).
 4. **Overview**: current month against the 12-month average; default view merges
    all accounts, with a filter for one or several accounts; fixed and variable
    spending; savings; active notices; newly detected recurrences.
