@@ -451,15 +451,22 @@ def test_page_shows_notices_and_acknowledges(isolated_profile: Path) -> None:
 
 
 def test_home_alert_counts_pending_proposals(isolated_profile: Path) -> None:
-    """Home warns about pending proposals and stays quiet otherwise."""
+    """Home warns about pending proposals and its button opens the page."""
     launcher = PAGE.parents[1] / "launcher.py"
     quiet = AppTest.from_file(str(launcher)).run()
-    assert not any("recurring charge" in str(el.proto) for el in quiet.get("page_link"))
+    assert not quiet.warning
+    assert not quiet.button
     factory = build_session_factory(f"sqlite:///{isolated_profile / 'profile.db'}")
     with factory() as session:
         _plant(session, _account(session), [PRICE] * 3)
     app = AppTest.from_file(str(launcher)).run()
     assert not app.exception
-    [link] = [el for el in app.get("page_link") if "recurring charge" in str(el.proto)]
-    assert "1 recurring charge(s) detected, pending review." in str(link.proto)
-    assert "Recurring_charges" in str(link.proto)
+    assert [w.value for w in app.warning] == [
+        "1 recurring charge(s) detected, pending review."
+    ]
+    [review] = app.button
+    assert review.label == "Review recurring charges"
+    assert review.proto.type == "primary"
+    review.click().run()
+    assert not app.exception
+    assert [h.value for h in app.header] == ["Recurring charges"]
