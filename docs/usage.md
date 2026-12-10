@@ -704,8 +704,9 @@ punctuation and reference numbers) and currency. Within a group it clusters the
 charges by amount: charges within 10% of each other (the smallest is at most 10%
 below the largest) form one cluster. A cluster is proposed when:
 
-- the typical gap between its charges is about a month or about three months
-  and it has at least 3 charges, or about a year and it has at least 2 charges.
+- every gap between its consecutive charges is about a month or every gap is
+  about three months, and it has at least 3 charges; or every gap is about a
+  year and it has at least 2 charges.
 
 Only charges are considered: income, refunds, internal transfers and the
 movements generated from recurring templates are left out (a template is
@@ -734,8 +735,9 @@ The detector only catches evident cases. Its limits:
 - One counterparty can hold several proposals (for example a membership and a
   yearly purchase at another amount, or the old and the new price). They share
   one decision, so confirming or dismissing one applies to all of them.
-- Extra charges at the same amount but off the cycle can blur the typical gap
-  and hide the proposal.
+- An extra charge at the same amount but off the cycle (for example a double
+  charge, or a pause in the subscription) breaks the regular gaps and hides the
+  proposal.
 
 ## Pre-commit
 

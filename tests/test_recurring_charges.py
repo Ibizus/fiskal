@@ -107,11 +107,13 @@ def test_single_new_amount_is_not_an_increase_yet() -> None:
     assert found.last_increase is None
 
 
-def test_duplicate_charge_does_not_hide_recurrence() -> None:
-    """A double charge a few days after the last one keeps the recurrence."""
-    duplicate = Occurrence(date(2024, 3, 8), PRICE)
-    [found] = detect_recurrences([*_monthly([PRICE] * 3), duplicate])
-    assert found.interval is Interval.MONTHLY
+def test_every_gap_must_fall_in_the_band() -> None:
+    """Same-amount charges with one gap off the band are not proposed."""
+    for days in (
+        [date(2024, 1, 5), date(2024, 2, 3), date(2024, 8, 20)],
+        [date(2023, 1, 5), date(2023, 4, 5), date(2024, 5, 9)],
+    ):
+        assert detect_recurrences([Occurrence(d, PRICE) for d in days]) == []
 
 
 def test_stray_purchases_never_hide_or_replace_a_recurrence() -> None:

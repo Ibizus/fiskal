@@ -14,8 +14,8 @@ them configurable):
   cluster's smallest amount, otherwise it starts a new cluster; a stray
   purchase at another amount therefore forms its own cluster and never hides
   or replaces a recurring one;
-* a cluster is a recurrence when the median gap (the lower median) between
-  its charges falls in an interval band and it has ``MIN_OCCURRENCES`` for
+* a cluster is a recurrence when every gap between its consecutive charges
+  falls in the same interval band and it has ``MIN_OCCURRENCES`` for
   that interval; one counterparty can hold several recurrences;
 * the "last increase" of a recurrence is its first charge, when an older
   recurrence at the same interval ended before it started and cost less.
@@ -24,7 +24,6 @@ them configurable):
 from __future__ import annotations
 
 import re
-import statistics
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -114,9 +113,11 @@ def _interval(cluster: list[Occurrence]) -> Interval | None:
         (after.day - before.day).days
         for before, after in zip(cluster, cluster[1:], strict=False)
     ]
-    typical = statistics.median_low(gaps)
     for interval, (low, high) in INTERVAL_DAY_BANDS.items():
-        if low <= typical <= high and len(cluster) >= MIN_OCCURRENCES[interval]:
+        if (
+            all(low <= gap <= high for gap in gaps)
+            and len(cluster) >= MIN_OCCURRENCES[interval]
+        ):
             return interval
     return None
 
