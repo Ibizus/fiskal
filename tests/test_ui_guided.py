@@ -122,7 +122,7 @@ def _shop_key() -> str:
 
 def _confirm_shop(app: AppTest, profile: Path, *, create_rule: bool) -> None:
     base = _shop_key()
-    app.selectbox(key=f"{base}_category").select_index(_expense_index(profile))
+    app.selectbox(key=f"{base}_expense_category").select_index(_expense_index(profile))
     if create_rule:
         app.checkbox(key=f"{base}_create_rule").check()
     else:

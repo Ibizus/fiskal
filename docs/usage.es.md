@@ -144,7 +144,8 @@ el resultado. Solo se listan los 500 últimos.
 
 ### Cerrar el mes
 
-1. Abre **Cierre de mes** y elige el **Mes**.
+1. Abre **Cierre de mes**. Se abre en el mes abierto más antiguo; elige otro
+   **Mes** si hace falta.
 2. Pulsa **Cerrar mes**. No debe haber movimientos pendientes.
 
 Un mes cerrado rechaza importaciones. Para cambiarlo: **Reabrir mes**. El
@@ -163,8 +164,8 @@ de ingresos**. Los filtros valen para las tres.
 
 Se dejan fuera los movimientos pendientes, sin clasificar, las transferencias
 internas y los gastos de la cuenta en efectivo (sección 8); la página dice
-cuántos. **Descargar CSV** guarda la tabla para una
-hoja de cálculo.
+cuántos. Cada vista tiene su propio botón **Descargar … (CSV)** que guarda su
+tabla para una hoja de cálculo.
 
 ## 7. Cargos recurrentes y cargos dobles
 
@@ -231,7 +232,9 @@ nunca una plantilla para algo que está en tu extracto.
 
 1. **Ajustes** → **Copia de seguridad**.
 2. Pulsa **Descargar copia de seguridad**.
-3. Guarda el archivo en un sitio seguro, como un disco externo.
+3. El navegador suele guardarlo en **Descargas** sin preguntar; la página
+   muestra el nombre del archivo. Muévelo a un sitio seguro, como un disco
+   externo.
 
 Hazla tras cada rutina mensual. El archivo contiene todos tus datos
 financieros; mantenlo privado. Fiskal todavía no restaura copias; guárdala

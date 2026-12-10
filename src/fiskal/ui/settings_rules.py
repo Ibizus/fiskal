@@ -37,7 +37,7 @@ from fiskal.ui.labels import (
     status_marker,
     transaction_type_label,
 )
-from fiskal.ui.messages import flash
+from fiskal.ui.messages import error_text, flash
 from fiskal.ui.settings_delete import render_delete
 from fiskal.ui.settings_search import filter_items, render_search
 
@@ -189,7 +189,7 @@ def _render_item(
                 success_message=translate("settings.rule_deleted"),
             )
         except RuleNotFoundError as exc:
-            st.error(str(exc))
+            st.error(error_text(exc))
             deleted = False
     try:
         if deleted:
@@ -203,7 +203,7 @@ def _render_item(
             flash("success", translate("settings.rule_saved"))
             st.rerun()
     except (RuleValidationError, RuleNotFoundError) as exc:
-        st.error(str(exc))
+        st.error(error_text(exc))
 
 
 def render_rules(session: Session) -> None:

@@ -167,18 +167,23 @@ def _require_both_sides(
     left = session.get(Transaction, left_id)
     right = session.get(Transaction, right_id)
     if left is None or right is None:
-        raise PairingError("both transactions must exist")
+        raise PairingError(
+            "both transactions must exist", "errors.pairing.both_must_exist"
+        )
     return left, right
 
 
 def _require_pairable(left: Transaction, right: Transaction) -> None:
     """Validate that two transactions may be paired."""
     if left.account_id == right.account_id:
-        raise PairingError("cannot pair two transactions of the same account")
+        raise PairingError(
+            "cannot pair two transactions of the same account",
+            "errors.pairing.same_account",
+        )
     if left.currency_code != right.currency_code:
-        raise PairingError("currency must match")
+        raise PairingError("currency must match", "errors.pairing.currency")
     if left.amount_minor != -right.amount_minor:
-        raise PairingError("amounts must be opposite")
+        raise PairingError("amounts must be opposite", "errors.pairing.amounts")
 
 
 def _require_pending(*transactions: Transaction) -> None:
@@ -186,7 +191,8 @@ def _require_pending(*transactions: Transaction) -> None:
     for txn in transactions:
         if _is_hand_validated(txn):
             raise PairingError(
-                f"transaction {txn.id} is validated and cannot be changed"
+                f"transaction {txn.id} is validated and cannot be changed",
+                "errors.pairing.already_validated",
             )
 
 
@@ -195,7 +201,10 @@ def _require_open_months(
 ) -> None:
     """Raise if either side of the pair is in a closed month."""
     if closed_month_of(session, [left.operation_date, right.operation_date]):
-        raise PairingError("the month is closed; reopen it to change this pair")
+        raise PairingError(
+            "the month is closed; reopen it to change this pair",
+            "errors.pairing.month_closed",
+        )
 
 
 def confirm_pair(session: Session, left_id: UUID, right_id: UUID) -> None:
@@ -210,7 +219,10 @@ def confirm_pair(session: Session, left_id: UUID, right_id: UUID) -> None:
         left.paired_transaction_id is not None
         or right.paired_transaction_id is not None
     ):
-        raise PairingError("one of the transactions is already paired")
+        raise PairingError(
+            "one of the transactions is already paired",
+            "errors.pairing.already_paired",
+        )
 
     _require_pairable(left, right)
     _require_pending(left, right)
@@ -254,7 +266,10 @@ def reject_pair(session: Session, left_id: UUID, right_id: UUID) -> None:
         left.paired_transaction_id is not None
         or right.paired_transaction_id is not None
     ):
-        raise PairingError("cannot reject a pair that is already confirmed")
+        raise PairingError(
+            "cannot reject a pair that is already confirmed",
+            "errors.pairing.already_confirmed",
+        )
 
     ordered = _ordered_ids(left_id, right_id)
     existing = session.get(
@@ -281,7 +296,10 @@ def unpair(session: Session, left_id: UUID, right_id: UUID) -> None:
     """Undo a confirmed pair and restore both sides to unclassified/pending."""
     left, right = _require_both_sides(session, left_id, right_id)
     if left.paired_transaction_id != right.id or right.paired_transaction_id != left.id:
-        raise PairingError("transactions are not paired with each other")
+        raise PairingError(
+            "transactions are not paired with each other",
+            "errors.pairing.not_paired",
+        )
 
     _require_pending(left, right)
     _require_open_months(session, left, right)

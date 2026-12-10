@@ -9,7 +9,6 @@ from fiskal.classification import (
     ValidationError,
     confirm_pair,
     find_proposals_for_transaction_ids,
-    has_owner_cost_center,
     list_pending_transactions,
     pending_proposals,
     proposal_leg_ids,
@@ -31,15 +30,17 @@ from fiskal.services import (
 )
 from fiskal.ui.labels import category_label, format_minor, transaction_type_label
 from fiskal.ui.language import apply_profile_language
-from fiskal.ui.messages import flash, show_flashes
+from fiskal.ui.messages import error_text, flash, show_flashes
 from fiskal.ui.navigation import show_settings_link
 from fiskal.ui.session import open_session
 from fiskal.ui.validate_common import (
     TYPE_OPTIONS,
+    categories_for_type,
     category_option_label,
     cost_center_option_label,
     none_first_index,
     person_option_label,
+    personal_cost_center_id,
 )
 from fiskal.ui.validate_guided import render_guided, render_progress
 
@@ -67,7 +68,6 @@ def _render_transaction(
     account_names: dict[object, str],
 ) -> None:
     categories_by_id = {category.id: category for category in categories}
-    category_ids = [category.id for category in categories]
     cost_center_ids = [cost_center.id for cost_center in cost_centers]
     person_ids = [person.id for person in persons]
 
@@ -80,36 +80,43 @@ def _render_transaction(
         category_id = suggestion.preselected.category_id
         if cost_center_id is None:
             cost_center_id = suggestion.preselected.cost_center_id
+    if cost_center_id is None:
+        cost_center_id = personal_cost_center_id(cost_centers)
+
+    caption = (
+        f"{account_names.get(txn.account_id, '')} · "
+        f"{txn.operation_date.isoformat()} · "
+        f"{format_minor(txn.amount_minor, txn.currency_code)} — "
+        f"{txn.original_description}"
+    )
+    st.caption(caption)
+    if suggestion is not None:
+        suggested = categories_by_id.get(suggestion.preselected.category_id)
+        if suggested is not None:
+            st.caption(
+                f"{translate('validate.history')}: {category_label(suggested)} "
+                f"({suggestion.preselected.count})"
+            )
+
+    # The type sits outside the form so changing it refreshes the category list.
+    chosen_type = st.selectbox(
+        translate("validate.type"),
+        TYPE_OPTIONS,
+        index=_type_index(txn, type_value),
+        format_func=transaction_type_label,
+        key=f"validate_{txn.id}_type",
+    )
+    fitting = categories_for_type(categories, chosen_type)
+    category_ids = [category.id for category in fitting]
 
     with st.form(f"validate_{txn.id}"):
-        caption = (
-            f"{account_names.get(txn.account_id, '')} · "
-            f"{txn.operation_date.isoformat()} · "
-            f"{format_minor(txn.amount_minor, txn.currency_code)} — "
-            f"{txn.original_description}"
-        )
-        st.caption(caption)
-        if suggestion is not None:
-            suggested = categories_by_id.get(suggestion.preselected.category_id)
-            if suggested is not None:
-                st.caption(
-                    f"{translate('validate.history')}: {category_label(suggested)} "
-                    f"({suggestion.preselected.count})"
-                )
-
-        chosen_type = st.selectbox(
-            translate("validate.type"),
-            TYPE_OPTIONS,
-            index=_type_index(txn, type_value),
-            format_func=transaction_type_label,
-            key=f"validate_{txn.id}_type",
-        )
         chosen_category = st.selectbox(
             translate("validate.category"),
-            [None, *categories],
+            [None, *fitting],
             index=none_first_index(category_ids, category_id),
             format_func=category_option_label,
-            key=f"validate_{txn.id}_category",
+            # The type is part of the key so switching it clears a stale pick.
+            key=f"validate_{txn.id}_{chosen_type}_category",
         )
         chosen_cost_center = st.selectbox(
             translate("validate.cost_center"),
@@ -183,7 +190,7 @@ def _render_transaction(
             )
             flash("success", translate("validate.validated"))
     except (RuleValidationError, ValidationError) as exc:
-        st.error(str(exc))
+        st.error(error_text(exc))
         return
     st.rerun()
 
@@ -217,7 +224,7 @@ def _render_pair_proposals(session: Session, proposals: list[PairProposal]) -> N
             try:
                 confirm_pair(session, source.id, candidate.id)
             except PairingError as exc:
-                st.error(str(exc))
+                st.error(error_text(exc))
                 continue
             flash("success", translate("validate.pair_confirmed"))
             st.rerun()
@@ -228,7 +235,7 @@ def _render_pair_proposals(session: Session, proposals: list[PairProposal]) -> N
             try:
                 reject_pair(session, source.id, candidate.id)
             except PairingError as exc:
-                st.error(str(exc))
+                st.error(error_text(exc))
                 continue
             flash("success", translate("validate.pair_rejected"))
             st.rerun()
@@ -295,8 +302,8 @@ def main() -> None:
     st.header(translate("nav.validate"))
     show_flashes()
     with open_session() as session:
-        if not has_owner_cost_center(session):
-            st.info(translate("validate.no_cost_center"))
+        if not list_cost_centers(session):
+            st.info(translate("validate.no_active_cost_center"))
             show_settings_link()
         render_progress(session)
         view = st.radio(

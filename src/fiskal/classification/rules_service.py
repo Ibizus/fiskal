@@ -39,6 +39,7 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
+from fiskal.domain.errors import KeyedError
 from fiskal.domain.rule_matching import (
     RuleCollision,
     RuleCondition,
@@ -48,7 +49,7 @@ from fiskal.domain.rule_matching import (
 )
 
 
-class RuleNotFoundError(Exception):
+class RuleNotFoundError(KeyedError):
     """Raised when a rule or transaction does not exist."""
 
 
@@ -93,7 +94,9 @@ def _coerce_mode(mode: RuleMatchMode | str) -> RuleMatchMode:
     try:
         return RuleMatchMode(mode)
     except ValueError as exc:
-        raise RuleValidationError(f"unknown rule mode: {mode}") from exc
+        raise RuleValidationError(
+            f"unknown rule mode: {mode}", "errors.rule.unknown_mode", mode=str(mode)
+        ) from exc
 
 
 def _coerce_type(transaction_type: TransactionType | str) -> TransactionType:
@@ -103,14 +106,17 @@ def _coerce_type(transaction_type: TransactionType | str) -> TransactionType:
         return TransactionType(transaction_type)
     except ValueError as exc:
         raise RuleValidationError(
-            f"unknown transaction type: {transaction_type}"
+            f"unknown transaction type: {transaction_type}",
+            "errors.validation.unknown_type",
+            type=str(transaction_type),
         ) from exc
 
 
 def _required_category_kind(transaction_type: TransactionType) -> CategoryKind:
     if transaction_type is TransactionType.INTERNAL_TRANSFER:
         raise RuleValidationError(
-            "rules cannot assign the internal_transfer type; pairing owns it"
+            "rules cannot assign the internal_transfer type; pairing owns it",
+            "errors.rule.transfer_type",
         )
     if transaction_type is TransactionType.INCOME:
         return CategoryKind.INCOME
@@ -138,25 +144,37 @@ def _validate_rule_input(
 
     category = session.get(Category, spec.category_id)
     if category is None:
-        raise RuleValidationError("the rule category does not exist")
+        raise RuleValidationError(
+            "the rule category does not exist", "errors.category.missing"
+        )
     if not category.is_active:
-        raise RuleValidationError("the rule category is inactive")
+        raise RuleValidationError(
+            "the rule category is inactive", "errors.category.inactive"
+        )
     if category.kind != required_kind.value:
         raise RuleValidationError(
-            f"category kind {category.kind} is incompatible with type {type_enum.value}"
+            f"category kind {category.kind} is incompatible "
+            f"with type {type_enum.value}",
+            f"errors.category.is_{category.kind}",
         )
 
     if spec.cost_center_id is not None:
         cost_center = session.get(CostCenter, spec.cost_center_id)
         if cost_center is None:
-            raise RuleValidationError("the rule cost center does not exist")
+            raise RuleValidationError(
+                "the rule cost center does not exist", "errors.cost_center.missing"
+            )
         if not cost_center.is_active:
-            raise RuleValidationError("the rule cost center is inactive")
+            raise RuleValidationError(
+                "the rule cost center is inactive", "errors.cost_center.inactive"
+            )
 
     if spec.person_id is not None:
         person = session.get(Person, spec.person_id)
         if person is None:
-            raise RuleValidationError("the rule person does not exist")
+            raise RuleValidationError(
+                "the rule person does not exist", "errors.person.missing"
+            )
 
     return mode_enum, type_enum, stripped_pattern
 
@@ -208,7 +226,7 @@ def update_rule(session: Session, rule_id: UUID, spec: RuleSpec) -> Rule:
     """
     rule = session.get(Rule, rule_id)
     if rule is None:
-        raise RuleNotFoundError("rule not found")
+        raise RuleNotFoundError("rule not found", "errors.rule.not_found")
 
     mode_enum, type_enum, stripped_pattern = _validate_rule_input(session, spec)
     rule.priority = spec.priority
@@ -236,7 +254,7 @@ def delete_rule(session: Session, rule_id: UUID) -> None:
     """
     rule = session.get(Rule, rule_id)
     if rule is None:
-        raise RuleNotFoundError("rule not found")
+        raise RuleNotFoundError("rule not found", "errors.rule.not_found")
 
     session.execute(
         update(Transaction).where(Transaction.rule_id == rule_id).values(rule_id=None)
@@ -289,7 +307,7 @@ def set_rule_active(session: Session, rule_id: UUID, *, active: bool) -> Rule:
     """
     rule = session.get(Rule, rule_id)
     if rule is None:
-        raise RuleNotFoundError("rule not found")
+        raise RuleNotFoundError("rule not found", "errors.rule.not_found")
     if active and not rule.is_active:
         _validate_rule_input(session, replace(spec_from_rule(rule), is_active=True))
     rule.is_active = active
@@ -334,7 +352,7 @@ def propose_rule_from_correction(
     """
     txn = session.get(Transaction, transaction_id)
     if txn is None:
-        raise RuleNotFoundError("transaction not found")
+        raise RuleNotFoundError("transaction not found", "errors.validation.not_found")
 
     type_enum = _coerce_type(transaction_type)
     pattern = (txn.counterparty or txn.normalized_description).strip()

@@ -63,7 +63,7 @@ from fiskal.ui.labels import (
     transaction_type_label,
 )
 from fiskal.ui.language import apply_profile_language
-from fiskal.ui.messages import flash, show_flashes
+from fiskal.ui.messages import error_text, flash, show_flashes
 from fiskal.ui.session import open_session
 from fiskal.ui.validate_common import none_first_index
 
@@ -472,7 +472,7 @@ def _render_imported_editor(session: Session, txn: Transaction) -> None:
             )
         update_imported_note(session, txn.id, note)
     except ValidationError as exc:
-        st.error(str(exc))
+        st.error(error_text(exc))
         return
     except EntriesError as exc:
         st.error(exc.message())
@@ -559,7 +559,7 @@ def _render_send_back(session: Session, transactions: list[Transaction]) -> None
         try:
             return_to_queue(session, chosen.id)
         except ValidationError as exc:
-            st.error(str(exc))
+            st.error(error_text(exc))
             return
         flash("success", translate("transactions.sent_back"))
         st.rerun()

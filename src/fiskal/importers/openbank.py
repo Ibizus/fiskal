@@ -118,11 +118,11 @@ def parse_date(text: str) -> date:
     """Parse a ``dd/mm/yyyy`` date cell, raising on malformed input."""
     stripped = text.strip()
     if not _DATE_TEXT_RE.fullmatch(stripped):
-        raise ImporterError("invalid date format")
+        raise ImporterError("invalid date format", "errors.import.invalid_date")
     try:
         return datetime.strptime(stripped, "%d/%m/%Y").date()
     except ValueError as exc:
-        raise ImporterError("invalid date") from exc
+        raise ImporterError("invalid date", "errors.import.invalid_date") from exc
 
 
 def parse_amount_minor(text: str) -> int:
@@ -134,7 +134,7 @@ def parse_amount_minor(text: str) -> int:
     """
     stripped = text.strip()
     if not _AMOUNT_RE.fullmatch(stripped):
-        raise ImporterError("invalid amount format")
+        raise ImporterError("invalid amount format", "errors.import.invalid_amount")
     negative = stripped.startswith("-")
     body = stripped[1:] if negative else stripped
     minor = int(body.replace(".", "").replace(",", ""))
@@ -217,7 +217,8 @@ class OpenbankImporter(Importer):
         if not _is_openbank_html(content):
             raise ImporterError(
                 "Unsupported file: expected an Openbank statement exported as "
-                "an HTML document (iso-8859-1)."
+                "an HTML document (iso-8859-1).",
+                "errors.import.unsupported_openbank",
             )
 
         parser = _TableParser()
@@ -238,7 +239,10 @@ class OpenbankImporter(Importer):
         for index, row in enumerate(content_rows):
             if tuple(cell.strip() for cell in row) == _COLUMN_TITLES:
                 return index
-        raise ImporterError("Could not locate the Openbank column titles.")
+        raise ImporterError(
+            "Could not locate the Openbank column titles.",
+            "errors.import.columns_not_found",
+        )
 
     @staticmethod
     def _extract_data_rows(
@@ -256,7 +260,10 @@ class OpenbankImporter(Importer):
                 data_rows.append(stripped)
                 seen_data = True
             elif seen_data:
-                raise ImporterError("Unexpected content after the movement rows.")
+                raise ImporterError(
+                    "Unexpected content after the movement rows.",
+                    "errors.import.unexpected_content",
+                )
             # Otherwise tolerate arbitrary header-block content before data.
         return data_rows
 

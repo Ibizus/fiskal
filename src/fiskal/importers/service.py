@@ -108,7 +108,8 @@ def import_statement(
     """
     if account.is_cash:
         raise ImporterError(
-            "cash accounts do not receive bank imports; use a manual entry instead"
+            "cash accounts do not receive bank imports; use a manual entry instead",
+            "errors.import.cash_account",
         )
 
     parsed = importer.parse(content)

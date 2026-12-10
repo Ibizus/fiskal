@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fiskal.db.models import Category, CostCenter, Person
-from fiskal.domain.enums import TransactionType
+from fiskal.domain.enums import CategoryKind, TransactionType
 from fiskal.i18n import translate
 from fiskal.ui.labels import category_label, cost_center_label, person_label
 
@@ -13,6 +13,34 @@ TYPE_OPTIONS = [
     TransactionType.SAVINGS_INVESTMENT.value,
     TransactionType.REFUND.value,
 ]
+
+
+PERSONAL_COST_CENTER_KEY = "costcenter.personal"
+
+
+def personal_cost_center_id(cost_centers: list[CostCenter]) -> object | None:
+    """Return the id of the built-in Personal cost center, if it is offered."""
+    for cost_center in cost_centers:
+        if cost_center.name_key == PERSONAL_COST_CENTER_KEY:
+            return cost_center.id
+    return None
+
+
+def categories_for_type(
+    categories: list[Category], transaction_type: str
+) -> list[Category]:
+    """Return the categories that fit ``transaction_type``, sorted by name.
+
+    Income takes income categories; every other type takes expense categories,
+    the same rule the validation service enforces.
+    """
+    kind = (
+        CategoryKind.INCOME
+        if transaction_type == TransactionType.INCOME.value
+        else CategoryKind.EXPENSE
+    )
+    fitting = [category for category in categories if category.kind == kind.value]
+    return sorted(fitting, key=lambda category: category_label(category).casefold())
 
 
 def none_first_index(ids: list[object], value: object | None) -> int:

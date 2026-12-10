@@ -17,6 +17,7 @@ from streamlit.testing.v1 import AppTest
 
 from fiskal.classification import (
     RuleSpec,
+    ValidationError,
     create_cost_center,
     create_rule,
     seed_neutral_data,
@@ -38,7 +39,9 @@ from fiskal.domain.enums import CategoryKind, TransactionStatus, TransactionType
 from fiskal.i18n import set_active_locale
 from fiskal.profile_settings import get_language, set_language
 from fiskal.reports.recurring_charges import load_detection_settings
-from fiskal.services import list_categories
+from fiskal.services import list_categories, list_cost_centers
+from fiskal.ui.labels import category_label
+from fiskal.ui.messages import error_text
 from tests.support.factories import _account, _category, _person, _transaction
 
 UI_DIR = Path(__file__).resolve().parents[1] / "src" / "fiskal" / "ui"
@@ -298,7 +301,7 @@ def test_validate_confirm_requires_category(isolated_profile: Path) -> None:
     (txn_id,) = _seed_pending(isolated_profile, [-1000])
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    assert app.selectbox(key=f"validate_{txn_id}_category").value is None
+    assert app.selectbox(key=f"validate_{txn_id}_expense_category").value is None
     app.button(key=f"validate_{txn_id}_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -308,21 +311,96 @@ def test_validate_confirm_requires_category(isolated_profile: Path) -> None:
     assert _stored(isolated_profile, txn_id).status == TransactionStatus.PENDING.value
 
 
-def test_validate_rule_with_incompatible_category_shows_error(
+def test_validate_switching_type_clears_the_category_pick(
     isolated_profile: Path,
 ) -> None:
-    """A rule from an invalid correction reports an error instead of crashing."""
-    (txn_id,) = _seed_pending(isolated_profile, [500])
+    """A category picked for one type is cleared when the type changes."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
     expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    app.selectbox(key=f"validate_{txn_id}_category").select_index(expense_index)
-    app.checkbox(key=f"validate_{txn_id}_create_rule").check()
-    app.button(key=f"validate_{txn_id}_submit").click().run()
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(expense_index)
+    app.selectbox(key=f"validate_{txn_id}_type").select(
+        TransactionType.INCOME.value
+    ).run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert app.error
+    income_box = app.selectbox(key=f"validate_{txn_id}_income_category")
+    assert income_box.value is None
+    app.button(key=f"validate_{txn_id}_submit").click().run()
+    assert [error.value for error in app.error] == [
+        "Choose a category before confirming."
+    ]
     assert _stored(isolated_profile, txn_id).status == TransactionStatus.PENDING.value
+
+
+def test_validate_offers_only_categories_that_fit_the_type(
+    isolated_profile: Path,
+) -> None:
+    """An income row lists income categories only, sorted by translated name."""
+    (txn_id,) = _seed_pending(isolated_profile, [500])
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+    options = app.selectbox(key=f"validate_{txn_id}_income_category").options[1:]
+
+    assert options
+    assert options == sorted(options, key=str.casefold)
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        expense_labels = {
+            category_label(c)
+            for c in list_categories(session)
+            if c.kind == CategoryKind.EXPENSE.value
+        }
+    assert not expense_labels & set(options)
+
+
+def test_validate_defaults_to_personal_cost_center_without_banner(
+    isolated_profile: Path,
+) -> None:
+    """Built-in cost centers hide the banner and Personal is preselected."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        by_key = {c.name_key: c.id for c in list_cost_centers(session)}
+        for account in session.execute(select(Account)).scalars():
+            account.default_cost_center_id = by_key["costcenter.household"]
+        session.commit()
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    selected = app.selectbox(key=f"validate_{txn_id}_cost_center").value
+    assert selected is not None
+    assert selected.id == by_key["costcenter.personal"]
+    assert not any("cost center" in info.value for info in app.info)
+
+
+def test_validate_banner_when_no_active_cost_center(isolated_profile: Path) -> None:
+    """With every cost center deactivated the banner asks to activate one."""
+    _seed_pending(isolated_profile, [-1000])
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        for cost_center in list_cost_centers(session):
+            cost_center.is_active = False
+        session.commit()
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert any(info.value.startswith("No active cost center.") for info in app.info)
+
+
+def test_incompatible_category_error_is_plain_and_translated() -> None:
+    """The kind mismatch error reads in plain words in both languages."""
+    err = ValidationError("x", "errors.category.is_income")
+    set_active_locale("en")
+    assert error_text(err) == "This category is for income, not expenses."
+    set_active_locale("es")
+    try:
+        assert error_text(err) == "Esta categoría es de ingresos, no de gastos."
+    finally:
+        set_active_locale("en")
 
 
 def test_validate_rule_uses_edited_pattern(isolated_profile: Path) -> None:
@@ -332,7 +410,7 @@ def test_validate_rule_uses_edited_pattern(isolated_profile: Path) -> None:
     expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    app.selectbox(key=f"validate_{txn_id}_category").select_index(expense_index)
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(expense_index)
     app.checkbox(key=f"validate_{txn_id}_create_rule").check()
     app.text_input(key=f"validate_{txn_id}_pattern").input("custom pattern")
     app.button(key=f"validate_{txn_id}_submit").click().run()
@@ -430,7 +508,10 @@ def test_validate_preselects_history_type(isolated_profile: Path) -> None:
     assert app.selectbox(key=f"validate_{pending_id}_type").value == (
         TransactionType.SAVINGS_INVESTMENT.value
     )
-    assert app.selectbox(key=f"validate_{pending_id}_category").value.id == savings_id
+    assert (
+        app.selectbox(key=f"validate_{pending_id}_savings_investment_category").value.id
+        == savings_id
+    )
 
 
 def _seed_import(isolated_profile: Path) -> None:
@@ -483,7 +564,7 @@ def test_import_page_reports_empty_holder(isolated_profile: Path) -> None:
     app.button(key="new_holder_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert [e.value for e in app.error] == ["the holder name is required"]
+    assert [e.value for e in app.error] == ["Enter the holder's name."]
     assert not app.success
 
 
@@ -507,7 +588,7 @@ def test_validate_success_message_survives_the_rerun(isolated_profile: Path) -> 
     expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    app.selectbox(key=f"validate_{txn_id}_category").select_index(expense_index)
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(expense_index)
     app.button(key=f"validate_{txn_id}_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -525,7 +606,7 @@ def test_validate_rule_validates_every_matching_pending_row(
     expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    app.selectbox(key=f"validate_{ids[0]}_category").select_index(expense_index)
+    app.selectbox(key=f"validate_{ids[0]}_expense_category").select_index(expense_index)
     app.checkbox(key=f"validate_{ids[0]}_create_rule").check()
     app.button(key=f"validate_{ids[0]}_submit").click().run()
 
@@ -606,7 +687,13 @@ def _reset_locale() -> None:
 def test_validate_page_notice_without_owner_cost_center(
     isolated_profile: Path,
 ) -> None:
-    """Validate points to Settings until the owner creates a cost center."""
+    """Validate points to Settings only when no active cost center exists."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        for center in list_cost_centers(session):
+            set_cost_center_active(session, center.id, active=False)
+
     app = AppTest.from_file(str(LAUNCHER)).run()
     app.switch_page("pages/2_Validate.py").run()
 
@@ -619,11 +706,10 @@ def test_validate_page_notice_without_owner_cost_center(
 def test_validate_page_notice_disappears_with_cost_center(
     isolated_profile: Path,
 ) -> None:
-    """The notice is gone once an owner-created cost center exists."""
+    """The built-in Personal and Household cost centers keep the notice away."""
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         seed_neutral_data(session)
-        create_cost_center(session, "Flat A")
 
     app = AppTest.from_file(str(LAUNCHER)).run()
     app.switch_page("pages/2_Validate.py").run()
@@ -808,7 +894,7 @@ def test_settings_rule_error_stays_in_rules_section(
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert app.radio(key="settings_section").value == "rules"
-    assert any("inactive" in e.value for e in app.error)
+    assert any("no longer active" in e.value for e in app.error)
 
 
 def test_settings_success_stays_in_categories_section(
@@ -1102,7 +1188,8 @@ def test_reports_page_renders_both_reports(isolated_profile: Path) -> None:
     assert metrics["All cost centers · Expenses"] == "-10.00 EUR"
     assert metrics["All cost centers · Balance"] == "40.00 EUR"
     assert any(
-        download.label == "Download CSV" for download in app.get("download_button")
+        download.label == "Download yearly summary (CSV)"
+        for download in app.get("download_button")
     )
 
 
@@ -1151,7 +1238,9 @@ def test_reports_page_renders_income_view(isolated_profile: Path) -> None:
         ("Unattributed", "3.00"),
         ("Total", "53.00"),
     ]
-    assert any(d.label == "Download CSV" for d in app.get("download_button"))
+    assert any(
+        d.label == "Download income by holder (CSV)" for d in app.get("download_button")
+    )
 
 
 def test_transactions_creates_manual_entry(isolated_profile: Path) -> None:

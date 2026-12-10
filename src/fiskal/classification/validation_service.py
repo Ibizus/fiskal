@@ -26,10 +26,11 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
+from fiskal.domain.errors import KeyedError
 from fiskal.month_close import closed_month_of, outside_closed_months
 
 
-class ValidationError(Exception):
+class ValidationError(KeyedError):
     """Raised when a transaction cannot be validated."""
 
 
@@ -61,12 +62,19 @@ def _coerce_type(transaction_type: TransactionType | str) -> TransactionType:
     try:
         return TransactionType(transaction_type)
     except ValueError as exc:
-        raise ValidationError(f"unknown transaction type: {transaction_type}") from exc
+        raise ValidationError(
+            f"unknown transaction type: {transaction_type}",
+            "errors.validation.unknown_type",
+            type=str(transaction_type),
+        ) from exc
 
 
 def _required_category_kind(transaction_type: TransactionType) -> CategoryKind:
     if transaction_type is TransactionType.INTERNAL_TRANSFER:
-        raise ValidationError("internal transfers are handled by pairing")
+        raise ValidationError(
+            "internal transfers are handled by pairing",
+            "errors.validation.transfer_by_pairing",
+        )
     if transaction_type is TransactionType.INCOME:
         return CategoryKind.INCOME
     return CategoryKind.EXPENSE
@@ -74,7 +82,10 @@ def _required_category_kind(transaction_type: TransactionType) -> CategoryKind:
 
 def _require_open_month(session: Session, txn: Transaction) -> None:
     if closed_month_of(session, [txn.operation_date]) is not None:
-        raise ValidationError("the month is closed; reopen it to change this movement")
+        raise ValidationError(
+            "the month is closed; reopen it to change this movement",
+            "errors.validation.month_closed",
+        )
 
 
 def _is_rule_validated(txn: Transaction) -> bool:
@@ -104,9 +115,12 @@ def return_to_queue(session: Session, transaction_id: UUID) -> Transaction:
     """
     txn = session.get(Transaction, transaction_id)
     if txn is None:
-        raise ValidationError("transaction not found")
+        raise ValidationError("transaction not found", "errors.validation.not_found")
     if not _is_rule_validated(txn):
-        raise ValidationError("only rule-validated transactions can be sent back")
+        raise ValidationError(
+            "only rule-validated transactions can be sent back",
+            "errors.validation.only_rule_validated",
+        )
     _require_open_month(session, txn)
     txn.origin = ClassificationOrigin.MANUAL.value
     txn.rule_id = None
@@ -135,25 +149,31 @@ def check_classification(
 
     category = session.get(Category, category_id)
     if category is None:
-        raise ValidationError("the category does not exist")
+        raise ValidationError("the category does not exist", "errors.category.missing")
     if not category.is_active:
-        raise ValidationError("the category is inactive")
+        raise ValidationError("the category is inactive", "errors.category.inactive")
     if category.kind != required_kind.value:
         raise ValidationError(
-            f"category kind {category.kind} is incompatible with type {type_enum.value}"
+            f"category kind {category.kind} is incompatible "
+            f"with type {type_enum.value}",
+            f"errors.category.is_{category.kind}",
         )
 
     if cost_center_id is not None:
         cost_center = session.get(CostCenter, cost_center_id)
         if cost_center is None:
-            raise ValidationError("the cost center does not exist")
+            raise ValidationError(
+                "the cost center does not exist", "errors.cost_center.missing"
+            )
         if not cost_center.is_active:
-            raise ValidationError("the cost center is inactive")
+            raise ValidationError(
+                "the cost center is inactive", "errors.cost_center.inactive"
+            )
 
     if person_id is not None:
         person = session.get(Person, person_id)
         if person is None:
-            raise ValidationError("the person does not exist")
+            raise ValidationError("the person does not exist", "errors.person.missing")
     return type_enum
 
 
@@ -183,11 +203,17 @@ def validate_transaction(
     )
     txn = session.get(Transaction, transaction_id)
     if txn is None:
-        raise ValidationError("transaction not found")
+        raise ValidationError("transaction not found", "errors.validation.not_found")
     if txn.status == TransactionStatus.VALIDATED.value and not _is_rule_validated(txn):
-        raise ValidationError("transaction is already validated")
+        raise ValidationError(
+            "transaction is already validated",
+            "errors.validation.already_validated",
+        )
     if txn.paired_transaction_id is not None:
-        raise ValidationError("cannot validate an internal transfer")
+        raise ValidationError(
+            "cannot validate an internal transfer",
+            "errors.validation.transfer_by_pairing",
+        )
     _require_open_month(session, txn)
 
     txn.transaction_type = type_enum.value

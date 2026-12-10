@@ -75,6 +75,23 @@ def test_months_page_closes_and_reopens(isolated_profile: Path) -> None:
     assert sorted(actions) == ["closed", "reopened"]
 
 
+def test_months_page_selects_the_oldest_open_month(isolated_profile: Path) -> None:
+    """The page opens on the oldest month that is still open."""
+    _seed(isolated_profile, status=TransactionStatus.PENDING)
+    factory = build_session_factory(f"sqlite:///{isolated_profile / 'profile.db'}")
+    with factory() as session:
+        account = session.execute(select(Account)).scalars().one()
+        _transaction(
+            session,
+            account=account,
+            status=TransactionStatus.PENDING,
+            operation_date=date(2024, 3, 10),
+        )
+    app = AppTest.from_file(str(PAGE)).run()
+    assert not app.exception
+    assert app.selectbox(key="months_selected").value.month == date(2024, 1, 1)
+
+
 TRANSACTIONS_PAGE = PAGE.parent / "3_Transactions.py"
 
 
