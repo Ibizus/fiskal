@@ -6,17 +6,18 @@ stable amount. The module knows nothing about the database; the report builder
 in ``fiskal.reports.recurring_charges`` feeds it and stores the user's
 decisions. The detector only proposes; it never decides.
 
-Rules, all tunable through the named constants below (a later change can make
-them configurable):
+Rules; the amount tolerance and the minimum occurrences are the owner's
+``DetectionSettings`` (defaults below, validated here), the interval bands are
+fixed:
 
 * the charges are clustered by amount: sorted by amount, a charge joins the
-  current cluster while it is within ``AMOUNT_TOLERANCE_PERCENT`` of the
+  current cluster while it is within ``amount_tolerance_percent`` of the
   cluster's smallest amount, otherwise it starts a new cluster; a stray
   purchase at another amount therefore forms its own cluster and never hides
   or replaces a recurring one;
 * a cluster is a recurrence when every gap between its consecutive charges
-  falls in the same interval band and it has ``MIN_OCCURRENCES`` for
-  that interval; one counterparty can hold several recurrences;
+  falls in the same interval band and it has the minimum occurrences
+  for that interval; one counterparty can hold several recurrences;
 * the "last increase" of a recurrence is its first charge, when an older
   recurrence at the same interval ended before it started and cost less.
 """
@@ -37,19 +38,66 @@ class Interval(StrEnum):
     ANNUAL = "annual"
 
 
-AMOUNT_TOLERANCE_PERCENT = 10
+DEFAULT_AMOUNT_TOLERANCE_PERCENT = 10
+DEFAULT_MIN_OCCURRENCES = 3
+DEFAULT_MIN_OCCURRENCES_ANNUAL = 2
+
+TOLERANCE_RANGE = (0, 30)
+MIN_OCCURRENCES_RANGE = (2, 12)
+
+
+class DetectionSettingsError(ValueError):
+    """Raised when a detection threshold is outside its allowed range."""
+
+
+@dataclass(frozen=True)
+class DetectionSettings:
+    """The detector thresholds the owner can change.
+
+    ``min_occurrences`` applies to monthly and quarterly recurrences,
+    ``min_occurrences_annual`` to yearly ones. The defaults are the evident
+    cases: 3 charges (2 for yearly) within 10% of each other.
+    """
+
+    amount_tolerance_percent: int = DEFAULT_AMOUNT_TOLERANCE_PERCENT
+    min_occurrences: int = DEFAULT_MIN_OCCURRENCES
+    min_occurrences_annual: int = DEFAULT_MIN_OCCURRENCES_ANNUAL
+
+    def __post_init__(self) -> None:
+        """Reject a threshold outside its allowed range."""
+        checks = (
+            (
+                "amount_tolerance_percent",
+                self.amount_tolerance_percent,
+                TOLERANCE_RANGE,
+            ),
+            ("min_occurrences", self.min_occurrences, MIN_OCCURRENCES_RANGE),
+            (
+                "min_occurrences_annual",
+                self.min_occurrences_annual,
+                MIN_OCCURRENCES_RANGE,
+            ),
+        )
+        for name, value, (low, high) in checks:
+            if not low <= value <= high:
+                raise DetectionSettingsError(
+                    f"{name} must be between {low} and {high}, got {value}"
+                )
+
+    def minimum_for(self, interval: Interval) -> int:
+        """Return the minimum occurrences a recurrence at ``interval`` needs."""
+        if interval is Interval.ANNUAL:
+            return self.min_occurrences_annual
+        return self.min_occurrences
+
+
+DEFAULT_SETTINGS = DetectionSettings()
 
 # Inclusive bands of days between two neighbouring occurrences.
 INTERVAL_DAY_BANDS: dict[Interval, tuple[int, int]] = {
     Interval.MONTHLY: (25, 35),
     Interval.QUARTERLY: (80, 100),
     Interval.ANNUAL: (350, 380),
-}
-
-MIN_OCCURRENCES: dict[Interval, int] = {
-    Interval.MONTHLY: 3,
-    Interval.QUARTERLY: 3,
-    Interval.ANNUAL: 2,
 }
 
 _NON_WORD_RE = re.compile(r"[\W_]+")
@@ -90,15 +138,17 @@ class Recurrence:
         return self.occurrences[-1]
 
 
-def _amount_is_stable(low: int, high: int) -> bool:
-    return (high - low) * 100 <= high * AMOUNT_TOLERANCE_PERCENT
+def _amount_is_stable(low: int, high: int, tolerance_percent: int) -> bool:
+    return (high - low) * 100 <= high * tolerance_percent
 
 
-def _amount_clusters(occurrences: list[Occurrence]) -> list[list[Occurrence]]:
+def _amount_clusters(
+    occurrences: list[Occurrence], tolerance_percent: int
+) -> list[list[Occurrence]]:
     clusters: list[list[Occurrence]] = []
     for item in sorted(occurrences, key=lambda o: (o.amount_minor, o.day)):
         if clusters and _amount_is_stable(
-            clusters[-1][0].amount_minor, item.amount_minor
+            clusters[-1][0].amount_minor, item.amount_minor, tolerance_percent
         ):
             clusters[-1].append(item)
         else:
@@ -106,28 +156,31 @@ def _amount_clusters(occurrences: list[Occurrence]) -> list[list[Occurrence]]:
     return [sorted(cluster, key=lambda o: o.day) for cluster in clusters]
 
 
-def _interval(cluster: list[Occurrence]) -> Interval | None:
-    if len(cluster) < min(MIN_OCCURRENCES.values()):
+def _interval(
+    cluster: list[Occurrence], settings: DetectionSettings
+) -> Interval | None:
+    if len(cluster) < min(settings.min_occurrences, settings.min_occurrences_annual):
         return None
     gaps = [
         (after.day - before.day).days
         for before, after in zip(cluster, cluster[1:], strict=False)
     ]
     for interval, (low, high) in INTERVAL_DAY_BANDS.items():
-        if (
-            all(low <= gap <= high for gap in gaps)
-            and len(cluster) >= MIN_OCCURRENCES[interval]
-        ):
+        if all(low <= gap <= high for gap in gaps) and len(
+            cluster
+        ) >= settings.minimum_for(interval):
             return interval
     return None
 
 
-def detect_recurrences(occurrences: list[Occurrence]) -> list[Recurrence]:
+def detect_recurrences(
+    occurrences: list[Occurrence], settings: DetectionSettings = DEFAULT_SETTINGS
+) -> list[Recurrence]:
     """Return every recurrence in ``occurrences``, oldest first charge first."""
     found = [
         (interval, cluster)
-        for cluster in _amount_clusters(occurrences)
-        if (interval := _interval(cluster)) is not None
+        for cluster in _amount_clusters(occurrences, settings.amount_tolerance_percent)
+        if (interval := _interval(cluster, settings)) is not None
     ]
     found.sort(key=lambda item: item[1][0].day)
     recurrences: list[Recurrence] = []

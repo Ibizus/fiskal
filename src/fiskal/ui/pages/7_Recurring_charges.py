@@ -15,6 +15,7 @@ from fiskal.i18n import translate
 from fiskal.reports.recurring_charges import (
     Decision,
     RecurringCharge,
+    acknowledge_increase,
     clear_decision,
     detect_recurring_charges,
     record_decision,
@@ -86,6 +87,37 @@ def _render_group(
                 st.rerun()
 
 
+def _render_notices(
+    session: Session, proposals: list[RecurringCharge], confirmed: list[RecurringCharge]
+) -> None:
+    """Show the notices: new proposals and unacknowledged increases."""
+    increases = [c for c in confirmed if c.increase_notice]
+    if proposals:
+        st.warning(
+            translate("recurring.notice_new").format(count=len(proposals)), icon="🔁"
+        )
+    for charge in increases:
+        columns = st.columns([4, 1])
+        columns[0].warning(
+            translate("recurring.notice_increase").format(
+                name=charge.name,
+                currency=charge.currency_code,
+                previous=format_minor(
+                    charge.previous_amount_minor or 0, charge.currency_code
+                ),
+                amount=format_minor(
+                    charge.last_increase_amount_minor or 0, charge.currency_code
+                ),
+            ),
+            icon="📈",
+        )
+        if columns[1].button(
+            translate("recurring.acknowledge"), key=_key(charge, "ack")
+        ):
+            acknowledge_increase(session, charge)
+            st.rerun()
+
+
 def main() -> None:
     """Render the Recurring charges page."""
     apply_profile_language()
@@ -98,6 +130,7 @@ def main() -> None:
         proposals = [c for c in charges if c.decision is None]
         confirmed = [c for c in charges if c.decision is Decision.CONFIRMED]
         dismissed = [c for c in charges if c.decision is Decision.DISMISSED]
+        _render_notices(session, proposals, confirmed)
         st.subheader(translate("recurring.proposals"))
         if proposals:
             _render_group(

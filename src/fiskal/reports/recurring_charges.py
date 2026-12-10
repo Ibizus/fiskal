@@ -13,11 +13,19 @@ survives re-imports. Decisions are user data: they never change a movement and
 are allowed on closed months. A confirmed charge is listed while the detector
 still finds it in the data. One counterparty can hold several recurring charges
 (one per amount cluster); they share the counterparty's decision.
+
+The detector thresholds are profile settings (``profile_settings``, validated
+by ``DetectionSettings``). Notices need no table of their own: a proposal
+without a decision is a "new recurrence" notice, and a confirmed charge with an
+increase is an "amount increase" notice until the owner acknowledges it, which
+is remembered in ``profile_settings`` too. Confirming a charge acknowledges the
+increases it already shows, so only later increases raise a notice.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import hashlib
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from enum import StrEnum
 
@@ -27,11 +35,19 @@ from sqlalchemy.orm import Session
 from fiskal.db.models import RecurringChargeDecision, Transaction
 from fiskal.domain.enums import TransactionType
 from fiskal.domain.recurring_charges import (
+    DEFAULT_SETTINGS,
+    DetectionSettings,
     Interval,
     Occurrence,
     detect_recurrences,
     normalize_counterparty,
 )
+from fiskal.profile_settings import get_setting, set_setting
+
+TOLERANCE_KEY = "recurring.amount_tolerance_percent"
+MIN_OCCURRENCES_KEY = "recurring.min_occurrences"
+MIN_OCCURRENCES_ANNUAL_KEY = "recurring.min_occurrences_annual"
+_ACK_PREFIX = "recurring_ack:"
 
 
 class Decision(StrEnum):
@@ -62,6 +78,69 @@ class RecurringCharge:
     last_increase_amount_minor: int | None
     previous_amount_minor: int | None
     decision: Decision | None
+    increase_notice: bool = False
+
+
+def _stored_int(session: Session, key: str, default: int) -> int:
+    raw = get_setting(session, key)
+    try:
+        return int(raw) if raw is not None else default
+    except ValueError:
+        return default
+
+
+def load_detection_settings(session: Session) -> DetectionSettings:
+    """Return the stored thresholds, with the defaults for unset or invalid values."""
+    try:
+        return DetectionSettings(
+            _stored_int(
+                session, TOLERANCE_KEY, DEFAULT_SETTINGS.amount_tolerance_percent
+            ),
+            _stored_int(session, MIN_OCCURRENCES_KEY, DEFAULT_SETTINGS.min_occurrences),
+            _stored_int(
+                session,
+                MIN_OCCURRENCES_ANNUAL_KEY,
+                DEFAULT_SETTINGS.min_occurrences_annual,
+            ),
+        )
+    except ValueError:
+        return DEFAULT_SETTINGS
+
+
+def save_detection_settings(session: Session, settings: DetectionSettings) -> None:
+    """Store the thresholds; ``settings`` is already validated by its constructor."""
+    set_setting(session, TOLERANCE_KEY, str(settings.amount_tolerance_percent))
+    set_setting(session, MIN_OCCURRENCES_KEY, str(settings.min_occurrences))
+    set_setting(
+        session, MIN_OCCURRENCES_ANNUAL_KEY, str(settings.min_occurrences_annual)
+    )
+
+
+def _ack_key(charge: RecurringCharge) -> str:
+    """Key of the acknowledgement of this charge's current increase.
+
+    Hashed to fit the settings key column whatever the counterparty length.
+    """
+    raw = "|".join(
+        (
+            charge.currency_code,
+            charge.counterparty_key,
+            charge.interval.value,
+            str(charge.last_increase_amount_minor),
+        )
+    )
+    return _ACK_PREFIX + hashlib.sha256(raw.encode()).hexdigest()[:40]
+
+
+def acknowledge_increase(session: Session, charge: RecurringCharge) -> None:
+    """Remember that the owner saw the increase shown by ``charge``."""
+    if charge.last_increase_amount_minor is not None:
+        set_setting(session, _ack_key(charge), "1")
+
+
+def pending_proposal_count(session: Session) -> int:
+    """Return how many detected charges still wait for a decision."""
+    return sum(1 for c in detect_recurring_charges(session) if c.decision is None)
 
 
 def _group_key(txn: Transaction) -> tuple[str, str] | None:
@@ -102,31 +181,37 @@ def detect_recurring_charges(session: Session) -> list[RecurringCharge]:
         if key is not None:
             groups.setdefault(key, []).append(txn)
     decisions = _decisions(session)
+    settings = load_detection_settings(session)
     found: list[RecurringCharge] = []
     for key, txns in groups.items():
         latest = txns[-1]
         name = (latest.counterparty or latest.normalized_description).strip()
         occurrences = [Occurrence(t.operation_date, -t.amount_minor) for t in txns]
-        for recurrence in detect_recurrences(occurrences):
+        for recurrence in detect_recurrences(occurrences, settings):
             increase = recurrence.last_increase
-            found.append(
-                RecurringCharge(
-                    counterparty_key=key[0],
-                    name=name,
-                    currency_code=key[1],
-                    interval=recurrence.interval,
-                    occurrence_count=len(recurrence.occurrences),
-                    first_date=recurrence.occurrences[0].day,
-                    last_date=recurrence.last.day,
-                    last_amount_minor=recurrence.last.amount_minor,
-                    last_increase_date=increase.day if increase else None,
-                    last_increase_amount_minor=(
-                        increase.amount_minor if increase else None
-                    ),
-                    previous_amount_minor=recurrence.previous_amount_minor,
-                    decision=decisions.get(key),
-                )
+            decision = decisions.get(key)
+            charge = RecurringCharge(
+                counterparty_key=key[0],
+                name=name,
+                currency_code=key[1],
+                interval=recurrence.interval,
+                occurrence_count=len(recurrence.occurrences),
+                first_date=recurrence.occurrences[0].day,
+                last_date=recurrence.last.day,
+                last_amount_minor=recurrence.last.amount_minor,
+                last_increase_date=increase.day if increase else None,
+                last_increase_amount_minor=(
+                    increase.amount_minor if increase else None
+                ),
+                previous_amount_minor=recurrence.previous_amount_minor,
+                decision=decision,
             )
+            if decision is Decision.CONFIRMED and increase is not None:
+                charge = replace(
+                    charge,
+                    increase_notice=get_setting(session, _ack_key(charge)) is None,
+                )
+            found.append(charge)
     found.sort(
         key=lambda item: (
             -item.last_date.toordinal(),
@@ -166,6 +251,13 @@ def record_decision(
         row.decision = decision.value
         row.decided_at = datetime.now(UTC)
     session.commit()
+    if decision is Decision.CONFIRMED:
+        for charge in detect_recurring_charges(session):
+            if (charge.counterparty_key, charge.currency_code) == (
+                counterparty_key,
+                currency_code,
+            ):
+                acknowledge_increase(session, charge)
 
 
 def clear_decision(

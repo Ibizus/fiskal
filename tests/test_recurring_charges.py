@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from streamlit.testing.v1 import AppTest
@@ -16,16 +17,23 @@ from fiskal.db.models import RecurringChargeDecision, RecurringTemplate, Transac
 from fiskal.db.session import build_session_factory
 from fiskal.domain.enums import TransactionType
 from fiskal.domain.recurring_charges import (
+    DetectionSettings,
+    DetectionSettingsError,
     Interval,
     Occurrence,
     detect_recurrences,
     normalize_counterparty,
 )
+from fiskal.profile_settings import set_setting
 from fiskal.reports.recurring_charges import (
     Decision,
+    acknowledge_increase,
     clear_decision,
     detect_recurring_charges,
+    load_detection_settings,
+    pending_proposal_count,
     record_decision,
+    save_detection_settings,
 )
 from tests.support.factories import _account, _category, _transaction
 
@@ -308,3 +316,129 @@ def test_page_runs_empty(isolated_profile: Path) -> None:
     """The page renders with no data."""
     app = AppTest.from_file(str(PAGE)).run()
     assert not app.exception
+
+
+def test_settings_default_to_current_values(session: Session) -> None:
+    """Unset thresholds are the original ones."""
+    assert load_detection_settings(session) == DetectionSettings(10, 3, 2)
+
+
+def test_settings_validate_ranges() -> None:
+    """Thresholds outside their range are rejected by the domain."""
+    for bad in ((-1, 3, 2), (31, 3, 2), (10, 1, 2), (10, 3, 13), (10, 3, 1)):
+        with pytest.raises(DetectionSettingsError):
+            DetectionSettings(*bad)
+
+
+def test_settings_round_trip_and_invalid_stored_value(session: Session) -> None:
+    """Saved thresholds are returned; a corrupt stored value falls back."""
+    save_detection_settings(session, DetectionSettings(5, 4, 3))
+    assert load_detection_settings(session) == DetectionSettings(5, 4, 3)
+    set_setting(session, "recurring.min_occurrences", "99")
+    assert load_detection_settings(session) == DetectionSettings()
+
+
+def test_min_occurrences_setting_changes_detection() -> None:
+    """A higher minimum hides a recurrence; a tighter tolerance splits it."""
+    three = _monthly([PRICE] * 3)
+    assert detect_recurrences(three, DetectionSettings(min_occurrences=4)) == []
+    assert detect_recurrences(three, DetectionSettings(min_occurrences=3))
+    spread = _monthly([1_000, 1_050, 1_100])
+    assert (
+        detect_recurrences(spread, DetectionSettings(amount_tolerance_percent=2)) == []
+    )
+    pair = [Occurrence(date(2023, 3, 1), PRICE), Occurrence(date(2024, 3, 1), PRICE)]
+    assert detect_recurrences(pair, DetectionSettings(min_occurrences_annual=3)) == []
+
+
+def test_service_uses_stored_settings(session: Session) -> None:
+    """The report detects with the profile's thresholds."""
+    _plant(session, _account(session), [PRICE] * 3)
+    assert len(detect_recurring_charges(session)) == 1
+    save_detection_settings(session, DetectionSettings(min_occurrences=4))
+    assert detect_recurring_charges(session) == []
+
+
+def test_pending_proposal_count(session: Session) -> None:
+    """Only proposals without a decision count."""
+    _plant(session, _account(session), [PRICE] * 3)
+    assert pending_proposal_count(session) == 1
+    record_decision(
+        session,
+        counterparty_key="stream co",
+        currency_code="EUR",
+        decision=Decision.DISMISSED,
+    )
+    assert pending_proposal_count(session) == 0
+
+
+def test_increase_of_confirmed_charge_is_a_notice_until_acknowledged(
+    session: Session,
+) -> None:
+    """A later increase notices once; confirming does not notice an old one."""
+    account = _account(session)
+    _plant(session, account, [PRICE] * 3)
+    record_decision(
+        session,
+        counterparty_key="stream co",
+        currency_code="EUR",
+        decision=Decision.CONFIRMED,
+    )
+    assert not any(c.increase_notice for c in detect_recurring_charges(session))
+    for month in (4, 5, 6):
+        _charge(session, account, date(2024, month, 5), 1_200)
+    notices = [c for c in detect_recurring_charges(session) if c.increase_notice]
+    assert [c.last_increase_amount_minor for c in notices] == [1_200]
+    acknowledge_increase(session, notices[0])
+    assert not any(c.increase_notice for c in detect_recurring_charges(session))
+
+
+def test_confirming_acknowledges_existing_increase(session: Session) -> None:
+    """An increase already visible when confirming is not a notice."""
+    _plant(session, _account(session), [PRICE] * 3 + [1_200] * 3)
+    record_decision(
+        session,
+        counterparty_key="stream co",
+        currency_code="EUR",
+        decision=Decision.CONFIRMED,
+    )
+    assert not any(c.increase_notice for c in detect_recurring_charges(session))
+
+
+def test_page_shows_notices_and_acknowledges(isolated_profile: Path) -> None:
+    """The page shows the proposal and increase notices; Got it clears one."""
+    factory = build_session_factory(f"sqlite:///{isolated_profile / 'profile.db'}")
+    with factory() as session:
+        account = _account(session)
+        _plant(session, account, [PRICE] * 3)
+        record_decision(
+            session,
+            counterparty_key="stream co",
+            currency_code="EUR",
+            decision=Decision.CONFIRMED,
+        )
+        for month in (4, 5, 6):
+            _charge(session, account, date(2024, month, 5), 1_200)
+        for month in (1, 2, 3):
+            _charge(session, account, date(2024, month, 9), 700, counterparty="Gym")
+    app = AppTest.from_file(str(PAGE)).run()
+    assert not app.exception
+    texts = [w.value for w in app.warning]
+    assert any("went up" in t for t in texts)
+    assert any("1 recurring charge(s) detected" in t for t in texts)
+    app.button(key=f"recurring_ack_EUR_stream co_{1_200}").click().run()
+    assert not any("went up" in w.value for w in app.warning)
+
+
+def test_home_alert_counts_pending_proposals(isolated_profile: Path) -> None:
+    """Home warns about pending proposals and stays quiet otherwise."""
+    launcher = PAGE.parents[1] / "launcher.py"
+    assert not AppTest.from_file(str(launcher)).run().warning
+    factory = build_session_factory(f"sqlite:///{isolated_profile / 'profile.db'}")
+    with factory() as session:
+        _plant(session, _account(session), [PRICE] * 3)
+    app = AppTest.from_file(str(launcher)).run()
+    assert not app.exception
+    assert [w.value for w in app.warning] == [
+        "1 recurring charge(s) detected, pending review."
+    ]
