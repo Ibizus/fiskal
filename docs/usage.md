@@ -17,8 +17,9 @@ Then open the URL printed by Streamlit in your browser.
 The launcher opens **Home** and the sidebar lists it first, followed by the
 six working pages.
 
-- **Home** — the number of pending movements, the date of the last import and
-  links to the other pages. The full overview comes later with the reports.
+- **Home** — the number of pending movements, the date of the last import, a
+  small alert when recurring charges are pending review (see *Recurring
+  charges* below) and links to the other pages. The full overview comes later with the reports.
 
 The working pages:
 
@@ -99,6 +100,8 @@ The working pages:
   where to save it. It is safe to use while the app is open. Restoring is not
   part of Fiskal yet, and the file holds all your financial data, so store it
   somewhere private.
+  *Recurring charges*: the detector thresholds; see *Thresholds and notices*
+  below.
   A rule can be deleted (after ticking the confirmation); deactivate it instead
   to keep it. Deleting a rule reclassifies pending movements, and validated
   movements keep their classification. A category or cost center can be
