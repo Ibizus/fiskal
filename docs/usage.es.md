@@ -104,8 +104,9 @@ importación**.
 
 Abre **Validar**.
 
-Primero van las **transferencias entre tus cuentas**. Pulsa **Confirmar par**
-si los dos movimientos son tuyos, o **Rechazar**.
+Primero van las **Propuestas de transferencia interna** (dinero movido entre tus
+cuentas). Pulsa **Confirmar par** si los dos movimientos son tuyos, o
+**Rechazar**.
 
 Después, cada movimiento pendiente muestra un **Tipo**, una **Categoría** y un
 **Centro de coste** propuestos:

@@ -100,8 +100,8 @@ To undo: **Revert an import** → choose it → **Revert import**.
 
 Open **Validate**.
 
-**Transfers between your accounts** come first. Press **Confirm pair** if both
-movements are yours, or **Reject**.
+**Internal transfer proposals** (money moved between your own accounts) come
+first. Press **Confirm pair** if both movements are yours, or **Reject**.
 
 Then each pending movement shows a proposed **Type**, **Category** and **Cost
 center**:
