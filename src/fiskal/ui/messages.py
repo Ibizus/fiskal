@@ -13,8 +13,18 @@ from typing import Literal
 
 import streamlit as st
 
+from fiskal.domain.errors import KeyedError
+from fiskal.i18n import translate
+
 FlashKind = Literal["success", "error", "warning", "info"]
 _STATE_KEY = "flash_messages"
+
+
+def error_text(exc: Exception) -> str:
+    """Return the owner-facing text of a service error, in the active language."""
+    if isinstance(exc, KeyedError) and exc.key is not None:
+        return translate(exc.key).format(**exc.params)
+    return str(exc)
 
 
 def flash(kind: FlashKind, text: str) -> None:

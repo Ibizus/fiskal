@@ -31,7 +31,7 @@ from fiskal.services import (
     list_persons,
 )
 from fiskal.ui.language import apply_profile_language
-from fiskal.ui.messages import flash, show_flashes
+from fiskal.ui.messages import error_text, flash, show_flashes
 from fiskal.ui.session import open_session
 
 _ALLOWED_TYPES = ["xls", "html", "htm"]
@@ -95,7 +95,7 @@ def _render_new_holder(session: Session) -> None:
     try:
         person = create_person(session, holder_name)
     except AccountCreationError as exc:
-        st.error(str(exc))
+        st.error(error_text(exc))
         return
     flash("success", translate("account.holder_created").format(name=person.name))
     st.rerun()
@@ -140,7 +140,7 @@ def _render_new_account(session: Session) -> None:
             is_cash=is_cash,
         )
     except AccountCreationError as exc:
-        st.error(str(exc))
+        st.error(error_text(exc))
         return
     flash("success", translate("account.created").format(name=account.name))
     st.rerun()
@@ -187,7 +187,7 @@ def _render_import(session: Session) -> None:
             )
             return
         except ImporterError as exc:
-            st.error(str(exc))
+            st.error(error_text(exc))
             return
         st.session_state["import_summary"] = result.summary
 

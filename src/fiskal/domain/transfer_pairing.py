@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
+from fiskal.domain.errors import KeyedError
+
 
 @dataclass(frozen=True)
 class TransferCandidate:
@@ -37,7 +39,7 @@ class PairProposal:
     rank_key: tuple[int, str]
 
 
-class PairingError(Exception):
+class PairingError(KeyedError):
     """Raised when a pairing action violates a business rule."""
 
 

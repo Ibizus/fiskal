@@ -127,9 +127,10 @@ class YearlyReport:
 def available_years(session: Session) -> tuple[list[int], int]:
     """Return the selectable years and the default year.
 
-    The default is the latest operation-date year, or the current year when
-    that is later; a year reached only through a proration spread is never the
-    default. The range spans from the earliest year any movement touches (including the
+    The default is the latest operation-date year, so the page opens on the
+    newest year that has data; a year reached only through a proration spread
+    or the current year without movements is never the default.
+    The range spans from the earliest year any movement touches (including the
     months it is spread over in the real-cost view, whether from an explicit
     period or its category's default) through the latest such year or the
     current year, so a prorated period crossing into a later year stays
@@ -151,7 +152,7 @@ def available_years(session: Session) -> tuple[list[int], int]:
         if months is not None:
             data_years.update((months[0].year, months[-1].year))
     if data_years:
-        default = max(*operation_years, today.year)
+        default = max(operation_years)
         low = min(*data_years, today.year)
         high = max(*data_years, today.year)
         return list(range(low, high + 1)), default

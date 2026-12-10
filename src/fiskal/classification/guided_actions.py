@@ -75,6 +75,7 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
+from fiskal.domain.errors import KeyedError
 from fiskal.domain.rule_matching import (
     RuleCondition,
     condition_matches,
@@ -85,7 +86,7 @@ from fiskal.month_close import closed_months_among, format_months
 _UNDO_CHUNK_SIZE = 500
 
 
-class GuidedError(Exception):
+class GuidedError(KeyedError):
     """Raised when a guided-mode action cannot be applied."""
 
 
@@ -175,7 +176,10 @@ def _group_rule_condition(key: GroupKey, pattern: str | None) -> RuleCondition:
         amount_minor=0 if is_income else -1,
         operation_date=date.today(),
     ):
-        raise GuidedError("the rule pattern must be part of the group's description")
+        raise GuidedError(
+            "the rule pattern must be part of the group's description",
+            "errors.guided.pattern_not_in_group",
+        )
     return condition
 
 
@@ -285,9 +289,14 @@ def confirm_group(
     """
     ids = group_transaction_ids(session, key, held_transaction_ids(session))
     if not ids:
-        raise GuidedError("the group has no pending movements")
+        raise GuidedError(
+            "the group has no pending movements", "errors.guided.no_pending"
+        )
     if expected_count is not None and expected_count != len(ids):
-        raise GuidedError("the group changed since it was shown; reload and retry")
+        raise GuidedError(
+            "the group changed since it was shown; reload and retry",
+            "errors.guided.group_changed",
+        )
     check_classification(
         session,
         transaction_type=classification.transaction_type,
@@ -426,7 +435,9 @@ def _require_open_months(
     if closed:
         raise GuidedError(
             f"cannot undo: movements are in the closed months {format_months(closed)};"
-            " reopen them on the Month close page first"
+            " reopen them on the Month close page first",
+            "errors.guided.undo_closed_months",
+            months=format_months(closed),
         )
 
 
@@ -451,9 +462,11 @@ def undo_guided_action(session: Session, action_id: UUID) -> UndoOutcome:
     """
     action = session.get(GuidedAction, action_id)
     if action is None:
-        raise GuidedError("the action does not exist")
+        raise GuidedError("the action does not exist", "errors.guided.action_missing")
     if action.undone_at is not None:
-        raise GuidedError("the action was already undone")
+        raise GuidedError(
+            "the action was already undone", "errors.guided.already_undone"
+        )
 
     linked = _linked_ids(session, action.id)
     rule = session.get(Rule, action.rule_id) if action.rule_id else None

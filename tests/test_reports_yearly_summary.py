@@ -522,12 +522,13 @@ def test_available_years_spans_data_and_today(session: Session) -> None:
     )
 
     first_year = 2022
+    latest_operation_year = 2024
     last_proration_year = 2025
     options, default = available_years(session)
 
     assert options[0] <= first_year
     assert options[-1] >= last_proration_year
-    assert default == max(2024, date.today().year)
+    assert default == latest_operation_year
 
 
 def test_available_years_include_a_category_default_spread(session: Session) -> None:

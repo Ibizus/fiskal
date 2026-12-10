@@ -42,12 +42,15 @@ from fiskal.domain.rule_matching import RuleValidationError
 from fiskal.i18n import translate
 from fiskal.services import list_categories, list_cost_centers, list_persons
 from fiskal.ui.labels import format_minor, transaction_type_label
-from fiskal.ui.messages import flash
+from fiskal.ui.messages import error_text, flash
 from fiskal.ui.validate_common import (
     TYPE_OPTIONS,
+    categories_for_type,
     category_option_label,
     cost_center_option_label,
+    none_first_index,
     person_option_label,
+    personal_cost_center_id,
 )
 
 GROUP_PAGE_SIZE = 10
@@ -202,7 +205,7 @@ def _render_affected(
             rule_pattern=pattern,
         )
     except GuidedError as exc:
-        st.warning(str(exc))
+        st.warning(error_text(exc))
         return
     if preview.other_rows:
         st.caption(
@@ -261,23 +264,28 @@ def _render_classification_form(
     create_rule: bool,
     pattern: str,
 ) -> _FormValues | None:
+    chosen_type = st.selectbox(
+        translate("validate.type"),
+        TYPE_OPTIONS,
+        index=TYPE_OPTIONS.index(_default_type(group)),
+        format_func=transaction_type_label,
+        key=f"{base}_type",
+    )
+    fitting = categories_for_type(options.categories, chosen_type)
     with st.form(base):
-        chosen_type = st.selectbox(
-            translate("validate.type"),
-            TYPE_OPTIONS,
-            index=TYPE_OPTIONS.index(_default_type(group)),
-            format_func=transaction_type_label,
-            key=f"{base}_type",
-        )
         chosen_category = st.selectbox(
             translate("validate.category"),
-            [None, *options.categories],
+            [None, *fitting],
             format_func=category_option_label,
             key=f"{base}_category",
         )
         chosen_cost_center = st.selectbox(
             translate("validate.cost_center"),
             [None, *options.cost_centers],
+            index=none_first_index(
+                [item.id for item in options.cost_centers],
+                personal_cost_center_id(options.cost_centers),
+            ),
             format_func=cost_center_option_label,
             key=f"{base}_cost_center",
         )
@@ -325,7 +333,7 @@ def _confirm(session: Session, group: TransactionGroup, values: _FormValues) -> 
             expected_count=group.row_count,
         )
     except (GuidedError, RuleValidationError, ValidationError) as exc:
-        st.error(str(exc))
+        st.error(error_text(exc))
         return False
     flash(
         "success", translate("guided.confirmed").format(count=outcome.validated_count)
@@ -425,7 +433,7 @@ def _render_undo_rows(session: Session, summary: GuidedActionSummary) -> None:
             try:
                 _flash_undo(undo_guided_rows(session, chosen))
             except GuidedError as exc:
-                st.error(str(exc))
+                st.error(error_text(exc))
                 return
             st.rerun()
 
@@ -448,7 +456,7 @@ def _render_action(session: Session, summary: GuidedActionSummary) -> None:
         try:
             _flash_undo(undo_guided_action(session, action.id))
         except GuidedError as exc:
-            st.error(str(exc))
+            st.error(error_text(exc))
             return
         st.rerun()
     _render_undo_rows(session, summary)

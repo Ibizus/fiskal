@@ -153,7 +153,7 @@ def _render_yearly_summary(
             savings_rows = [_savings_row(summary, year)]
             st.dataframe(savings_rows, use_container_width=True, hide_index=True)
     st.download_button(
-        translate("reports.download_csv"),
+        translate("reports.download_csv.yearly"),
         data=yearly_summary_csv(session, report),
         file_name=f"yearly-summary-{year}.csv",
         mime="text/csv",
@@ -238,7 +238,7 @@ def _render_cost_center_view(
         st.caption(summary.currency_code)
         _render_cost_center_summary(summary, cost_centers_by_id, filters)
     st.download_button(
-        translate("reports.download_csv"),
+        translate("reports.download_csv.cost_centers"),
         data=cost_center_csv(session, report),
         file_name="cost-centers.csv",
         mime="text/csv",
@@ -277,7 +277,7 @@ def _render_income_view(
         rows.append(_income_row(translate("reports.total"), summary.total))
         st.dataframe(rows, use_container_width=True, hide_index=True)
     st.download_button(
-        translate("reports.download_csv"),
+        translate("reports.download_csv.income"),
         data=income_csv(summaries),
         file_name=f"income-{year}.csv",
         mime="text/csv",

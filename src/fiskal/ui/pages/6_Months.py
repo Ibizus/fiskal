@@ -53,9 +53,13 @@ def _render_overview(statuses: list[MonthStatus]) -> None:
 
 
 def _render_actions(session: Session, statuses: list[MonthStatus]) -> None:
+    open_months = [status for status in statuses if not status.is_closed]
+    # Statuses are newest first; start on the oldest month still to be closed.
+    default = statuses.index(open_months[-1]) if open_months else 0
     chosen = st.selectbox(
         translate("months.select"),
         statuses,
+        index=default,
         format_func=lambda status: f"{status.month:%Y-%m} · {_status_label(status)}",
         key="months_selected",
     )

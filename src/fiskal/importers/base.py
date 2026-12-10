@@ -17,6 +17,7 @@ from datetime import date
 from typing import ClassVar, Final
 from uuid import UUID
 
+from fiskal.domain.errors import KeyedError
 from fiskal.domain.transfer_pairing import PairProposal
 
 
@@ -95,7 +96,7 @@ class ImportResult:
     pair_proposals: tuple[PairProposal, ...] = ()
 
 
-class ImporterError(Exception):
+class ImporterError(KeyedError):
     """Raised when a file is not the expected bank format.
 
     Error messages are user-facing and must never include file content.

@@ -16,13 +16,14 @@ from datetime import date
 from uuid import UUID
 
 from fiskal.domain.enums import RuleMatchMode
+from fiskal.domain.errors import KeyedError
 
 MAX_PATTERN_LENGTH: int = 500
 DAY_OF_MONTH_MIN: int = 1
 DAY_OF_MONTH_MAX: int = 31
 
 
-class RuleValidationError(Exception):
+class RuleValidationError(KeyedError):
     """Raised when a rule condition is invalid."""
 
 
@@ -55,20 +56,29 @@ def validate_pattern(mode: RuleMatchMode, pattern: str) -> None:
     """
     stripped = pattern.strip()
     if not stripped:
-        raise RuleValidationError("a rule pattern must not be empty")
+        raise RuleValidationError(
+            "a rule pattern must not be empty", "errors.rule.pattern_empty"
+        )
     if len(stripped) > MAX_PATTERN_LENGTH:
         raise RuleValidationError(
-            f"a rule pattern must be at most {MAX_PATTERN_LENGTH} characters"
+            f"a rule pattern must be at most {MAX_PATTERN_LENGTH} characters",
+            "errors.rule.pattern_too_long",
+            max=MAX_PATTERN_LENGTH,
         )
     if mode is RuleMatchMode.REGEX:
         try:
             re.compile(stripped, re.IGNORECASE)
         except re.error as exc:
-            raise RuleValidationError(f"invalid regular expression: {exc}") from exc
+            raise RuleValidationError(
+                f"invalid regular expression: {exc}",
+                "errors.rule.invalid_regex",
+                detail=str(exc),
+            ) from exc
         if _has_nested_quantifier(stripped):
             raise RuleValidationError(
                 "regular expression uses a nested quantifier that can cause "
-                "catastrophic backtracking"
+                "catastrophic backtracking",
+                "errors.rule.nested_quantifier",
             )
 
 
@@ -80,7 +90,10 @@ def validate_condition(condition: RuleCondition) -> None:
         and condition.amount_max_minor is not None
         and condition.amount_min_minor > condition.amount_max_minor
     ):
-        raise RuleValidationError("amount range minimum must not exceed its maximum")
+        raise RuleValidationError(
+            "amount range minimum must not exceed its maximum",
+            "errors.rule.amount_range",
+        )
     _validate_day_of_month(condition.day_of_month_min, "minimum")
     _validate_day_of_month(condition.day_of_month_max, "maximum")
     if (
@@ -89,7 +102,8 @@ def validate_condition(condition: RuleCondition) -> None:
         and condition.day_of_month_min > condition.day_of_month_max
     ):
         raise RuleValidationError(
-            "day-of-month range minimum must not exceed its maximum"
+            "day-of-month range minimum must not exceed its maximum",
+            "errors.rule.day_range",
         )
 
 
@@ -97,7 +111,10 @@ def _validate_day_of_month(value: int | None, label: str) -> None:
     if value is not None and not DAY_OF_MONTH_MIN <= value <= DAY_OF_MONTH_MAX:
         raise RuleValidationError(
             f"day-of-month {label} must be between "
-            f"{DAY_OF_MONTH_MIN} and {DAY_OF_MONTH_MAX}"
+            f"{DAY_OF_MONTH_MIN} and {DAY_OF_MONTH_MAX}",
+            f"errors.rule.day_{label}_bounds",
+            min=DAY_OF_MONTH_MIN,
+            max=DAY_OF_MONTH_MAX,
         )
 
 

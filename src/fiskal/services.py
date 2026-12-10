@@ -24,12 +24,13 @@ from fiskal.db.models import (
     Transaction,
 )
 from fiskal.domain.enums import TransactionStatus
+from fiskal.domain.errors import KeyedError
 
 CURRENCY_CODE_LENGTH = 3
 ACCOUNT_HINT_LENGTH = 4
 
 
-class AccountCreationError(Exception):
+class AccountCreationError(KeyedError):
     """Raised when an account or holder cannot be created."""
 
 
@@ -130,7 +131,9 @@ def create_person(session: Session, name: str) -> Person:
     """Create a holder with the given name."""
     stripped = name.strip()
     if not stripped:
-        raise AccountCreationError("the holder name is required")
+        raise AccountCreationError(
+            "the holder name is required", "errors.account.holder_name_required"
+        )
     person = Person(name=stripped)
     session.add(person)
     session.commit()
@@ -155,23 +158,31 @@ def create_account(
     """
     stripped_name = name.strip()
     if not stripped_name:
-        raise AccountCreationError("the account name is required")
+        raise AccountCreationError(
+            "the account name is required", "errors.account.name_required"
+        )
     currency = currency_code.strip().upper()
     if (
         len(currency) != CURRENCY_CODE_LENGTH
         or not currency.isascii()
         or not currency.isalpha()
     ):
-        raise AccountCreationError("the currency must be a three-letter code")
+        raise AccountCreationError(
+            "the currency must be a three-letter code", "errors.account.currency"
+        )
     hint = (account_hint or "").strip() or None
     if hint is not None and (
         len(hint) != ACCOUNT_HINT_LENGTH or not hint.isascii() or not hint.isdigit()
     ):
-        raise AccountCreationError("the account hint must be exactly four digits")
+        raise AccountCreationError(
+            "the account hint must be exactly four digits", "errors.account.hint"
+        )
     unique_holder_ids = list(dict.fromkeys(holder_ids or []))
     for holder_id in unique_holder_ids:
         if session.get(Person, holder_id) is None:
-            raise AccountCreationError("the holder does not exist")
+            raise AccountCreationError(
+                "the holder does not exist", "errors.account.holder_missing"
+            )
 
     account = Account(
         name=stripped_name,
