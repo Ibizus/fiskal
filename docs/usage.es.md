@@ -181,8 +181,17 @@ son falsas. **Descartar** oculta una; **Mostrar de nuevo** la recupera.
 
 ## 8. Movimientos manuales, plantillas, efectivo
 
-**Cuenta en efectivo.** Crea una cuenta (sección 3) y marca **Cuenta en
-efectivo (sin importación bancaria)**.
+**Cuenta en efectivo.** Sirve para anotar el efectivo que gastas y ver en qué
+se fue el dinero que sacaste. Nunca recibe un extracto y queda fuera de los
+saldos y de sus comprobaciones. Crea una cuenta (sección 3) y marca **Cuenta
+en efectivo (sin importación bancaria)**; después añade los gastos como
+movimientos manuales.
+
+Los informes cuentan los movimientos de la cuenta en efectivo como gasto real.
+La retirada de efectivo del banco también es un gasto (categoría *Varios*), así
+que anotar las dos cosas cuenta el mismo dinero dos veces. Para evitarlo, al
+validar la retirada pon su **Tipo** en *Ahorro / inversión*: los informes la
+muestran en un bloque aparte, no en los gastos.
 
 **Movimiento manual** (uno que no está en ningún extracto):
 

@@ -175,8 +175,16 @@ false. **Dismiss** hides one; **Show again** brings it back.
 
 ## 8. Manual entries, templates, cash
 
-**Cash account.** Create an account (section 3) and tick **Cash account (no
-bank import)**.
+**Cash account.** Use it to record cash you spend, so you can see what the
+money you withdrew went on. It never receives a statement and is left out of
+balances and balance checks. Create an account (section 3) and tick **Cash
+account (no bank import)**, then add the spending as manual entries.
+
+Reports count cash-account entries as real spending. The bank's cash
+withdrawal is also an expense (category *Miscellaneous*), so recording both
+counts the same money twice. To avoid it, when you validate the withdrawal,
+set its **Type** to *Savings / investment*: reports show it in a separate
+block, not in expenses.
 
 **Manual entry** (one movement not in any statement):
 
