@@ -3,8 +3,9 @@
 Streamlit clears everything a page drew when it reruns, so a success message
 shown right before ``st.rerun()`` is gone before anyone can read it. Pages
 queue the message with :func:`flash` and call :func:`show_flashes` once at the
-top of the next render; the message then stays on screen until the owner's next
-interaction.
+top of the next render. Success and info messages appear as toasts, which show
+in a corner of the viewport wherever the page is scrolled and vanish on their
+own; errors and warnings stay inline because the owner must act on them.
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ from fiskal.i18n import translate
 
 FlashKind = Literal["success", "error", "warning", "info"]
 _STATE_KEY = "flash_messages"
+_TOAST_ICONS = {"success": ":material/check_circle:", "info": ":material/info:"}
+_TOAST_KINDS = frozenset(_TOAST_ICONS)
 
 
 def error_text(exc: Exception) -> str:
@@ -37,4 +40,7 @@ def show_flashes() -> None:
     """Show and clear every queued message."""
     queued: list[tuple[str, str]] = st.session_state.pop(_STATE_KEY, [])
     for kind, text in queued:
-        getattr(st, kind)(text)
+        if kind in _TOAST_KINDS:
+            st.toast(text, icon=_TOAST_ICONS[kind])
+        else:
+            getattr(st, kind)(text)

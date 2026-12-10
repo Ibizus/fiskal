@@ -173,7 +173,7 @@ def test_guided_confirm_with_rule_validates_the_group_and_creates_the_rule(
     assert _statuses(isolated_profile, "gym") == {TransactionStatus.PENDING.value}
     (rule,) = _user_rules(isolated_profile)
     assert rule.pattern == "shop"
-    assert [s.value for s in app.success] == [
+    assert [s.value for s in app.toast] == [
         "4 movements validated.",
         "Rule created. It also validated 0 other pending movements.",
     ]
@@ -191,7 +191,7 @@ def test_guided_confirm_without_rule_creates_no_rule(isolated_profile: Path) -> 
 
     assert _statuses(isolated_profile, "shop") == {TransactionStatus.VALIDATED.value}
     assert _user_rules(isolated_profile) == []
-    assert [s.value for s in app.success] == ["4 movements validated."]
+    assert [s.value for s in app.toast] == ["4 movements validated."]
 
 
 def test_guided_confirm_requires_a_category(isolated_profile: Path) -> None:
@@ -272,7 +272,7 @@ def test_guided_undo_returns_group_and_deactivates_rule(
     assert _statuses(isolated_profile, "shop") == {TransactionStatus.PENDING.value}
     (rule,) = _user_rules(isolated_profile)
     assert rule.is_active is False
-    assert "4 movements returned to pending." in [s.value for s in app.success]
+    assert "4 movements returned to pending." in [s.value for s in app.toast]
     assert [text.value for text in app.text][0] == "shop · Expenses"
 
 

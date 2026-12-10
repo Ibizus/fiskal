@@ -262,7 +262,7 @@ def test_import_page_creates_account_with_holder(isolated_profile: Path) -> None
     app.text_input(key="new_holder_name").input("Ada")
     app.button(key="new_holder_submit").click().run()
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert 'Holder "Ada" added.' in [s.value for s in app.success]
+    assert 'Holder "Ada" added.' in [s.value for s in app.toast]
 
     app.text_input(key="new_account_name").input("Checking")
     app.text_input(key="new_account_hint").input("0042")
@@ -271,7 +271,7 @@ def test_import_page_creates_account_with_holder(isolated_profile: Path) -> None
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert app.selectbox(key="import_account").value.name == "Checking"
-    assert 'Account "Checking" created.' in [s.value for s in app.success]
+    assert 'Account "Checking" created.' in [s.value for s in app.toast]
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         account = session.execute(select(Account)).scalar_one()
@@ -553,7 +553,7 @@ def test_import_revert_requires_selection_and_confirmation(
     revert.click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert any(s.value.startswith("Import reverted:") for s in app.success)
+    assert any(s.value.startswith("Import reverted:") for s in app.toast)
     with factory() as session:
         assert session.execute(select(Import)).first() is None
 
@@ -565,7 +565,7 @@ def test_import_page_reports_empty_holder(isolated_profile: Path) -> None:
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert [e.value for e in app.error] == ["Enter the holder's name."]
-    assert not app.success
+    assert not app.toast
 
 
 def test_validate_has_one_submit_button_with_help(isolated_profile: Path) -> None:
@@ -592,10 +592,10 @@ def test_validate_success_message_survives_the_rerun(isolated_profile: Path) -> 
     app.button(key=f"validate_{txn_id}_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert [s.value for s in app.success] == ["Movement validated."]
+    assert [s.value for s in app.toast] == ["Movement validated."]
     assert _stored(isolated_profile, txn_id).status == TransactionStatus.VALIDATED.value
     app.run()
-    assert not app.success, "the message is shown once"
+    assert not app.toast, "the message is shown once"
 
 
 def test_validate_rule_validates_every_matching_pending_row(
@@ -611,7 +611,7 @@ def test_validate_rule_validates_every_matching_pending_row(
     app.button(key=f"validate_{ids[0]}_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert [s.value for s in app.success] == [
+    assert [s.value for s in app.toast] == [
         "Movement validated.",
         "Rule created. It classified and validated 2 other pending movements.",
     ]
@@ -668,7 +668,7 @@ def test_transactions_filter_shows_rule_validated_and_sends_back(
     app.button(key="transactions_send_back_button").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Movement sent back to the Validate queue." in [s.value for s in app.success]
+    assert "Movement sent back to the Validate queue." in [s.value for s in app.toast]
     stored = _stored(isolated_profile, txn_id)
     assert stored.status == TransactionStatus.PENDING.value
     assert stored.validated_by_rule is False
@@ -755,7 +755,7 @@ def test_settings_creates_and_deactivates_cost_center(isolated_profile: Path) ->
     app.button(key="settings_cost_center_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert 'Cost center "Flat A" created.' in [s.value for s in app.success]
+    assert 'Cost center "Flat A" created.' in [s.value for s in app.toast]
     flat = next(e for e in app.expander if e.label.startswith("Flat A"))
     assert flat is not None
 
@@ -909,7 +909,7 @@ def test_settings_success_stays_in_categories_section(
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert app.radio(key="settings_section").value == "categories"
-    assert 'Category "Flat A taxes" created.' in [s.value for s in app.success]
+    assert 'Category "Flat A taxes" created.' in [s.value for s in app.toast]
     assert "settings_category_create_submit" not in [b.key for b in app.button]
     # The create widgets are replaced by new, empty ones under new keys, so
     # the browser cannot send the previous values back.
@@ -931,7 +931,7 @@ def test_settings_creates_category(isolated_profile: Path) -> None:
     app.button(key="settings_category_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert 'Category "Flat A rent" created.' in [s.value for s in app.success]
+    assert 'Category "Flat A rent" created.' in [s.value for s in app.toast]
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         created = session.execute(
@@ -955,7 +955,7 @@ def test_settings_edits_and_deactivates_rule(isolated_profile: Path) -> None:
     ).click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert any("Rule saved" in s.value for s in app.success)
+    assert any("Rule saved" in s.value for s in app.toast)
     assert (
         next(r for r in _rules(isolated_profile) if r.id == rule.id).pattern == "wages"
     )
@@ -1262,7 +1262,7 @@ def test_transactions_creates_manual_entry(isolated_profile: Path) -> None:
     app.button(key="new_entry_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Manual entry created." in [s.value for s in app.success]
+    assert "Manual entry created." in [s.value for s in app.toast]
     with factory() as session:
         txn = session.execute(select(Transaction)).scalar_one()
         assert txn.is_manual is True
@@ -1305,7 +1305,7 @@ def test_transactions_edits_manual_entry(isolated_profile: Path) -> None:
     app.button(key=f"edit_entry_{txn_id}_save").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Entry saved." in [s.value for s in app.success]
+    assert "Entry saved." in [s.value for s in app.toast]
     with factory() as session:
         stored = session.get(Transaction, txn_id)
         assert stored.original_description == "Flat white"
@@ -1336,7 +1336,7 @@ def test_settings_creates_template(isolated_profile: Path) -> None:
     app.button(key="settings_template_create_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert 'Template "Sports classes" created.' in [s.value for s in app.success]
+    assert 'Template "Sports classes" created.' in [s.value for s in app.toast]
     with factory() as session:
         template = session.execute(select(RecurringTemplate)).scalar_one()
         assert template.description == "Sports classes"
@@ -1432,7 +1432,7 @@ def test_transactions_edits_imported_note(isolated_profile: Path) -> None:
     app.button(key=f"edit_imported_{txn_id}_save").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Movement saved." in [s.value for s in app.success]
+    assert "Movement saved." in [s.value for s in app.toast]
     with factory() as session:
         stored = session.get(Transaction, txn_id)
         assert stored.note == "Paid by card"
@@ -1451,7 +1451,7 @@ def test_transactions_note_only_save_keeps_pending_row_unclassified(
     app.button(key=f"edit_imported_{txn_id}_save").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Movement saved." in [s.value for s in app.success]
+    assert "Movement saved." in [s.value for s in app.toast]
     stored = _stored(isolated_profile, txn_id)
     assert stored.note == "Ask the bank"
     assert stored.status == TransactionStatus.PENDING.value
@@ -1470,7 +1470,7 @@ def test_transactions_note_only_save_keeps_rule_validation(
     app.button(key=f"edit_imported_{txn_id}_save").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Movement saved." in [s.value for s in app.success]
+    assert "Movement saved." in [s.value for s in app.toast]
     stored = _stored(isolated_profile, txn_id)
     assert stored.note == "Monthly fee"
     assert stored.validated_by_rule is True
@@ -1492,7 +1492,7 @@ def test_transactions_locks_classification_right_after_validating(
     app.button(key=f"edit_imported_{txn_id}_save").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Movement saved." in [s.value for s in app.success]
+    assert "Movement saved." in [s.value for s in app.toast]
     assert _stored(isolated_profile, txn_id).status == (
         TransactionStatus.VALIDATED.value
     )
@@ -1588,7 +1588,7 @@ def test_settings_saves_recurring_thresholds(isolated_profile: Path) -> None:
     app.button[0].click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Thresholds saved." in [s.value for s in app.success]
+    assert "Thresholds saved." in [s.value for s in app.toast]
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         stored = load_detection_settings(session)

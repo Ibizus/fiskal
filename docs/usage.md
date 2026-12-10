@@ -113,7 +113,8 @@ center**:
 1. Fix any wrong field. Choose a category if none is set.
 2. Press **Validate**.
 
-Next 25 movements appear as you go.
+Next 25 movements appear as you go. A short confirmation pops up in the corner
+of the screen and disappears by itself; errors and warnings stay on the page.
 
 **Save time with a rule.** Tick **Create rule from this correction** and check
 the **Rule pattern** (a short text, like a shop name). Fiskal validates the

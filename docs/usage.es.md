@@ -118,7 +118,9 @@ Después, cada movimiento pendiente muestra un **Tipo**, una **Categoría** y un
 1. Corrige lo que esté mal. Elige una categoría si no hay ninguna.
 2. Pulsa **Validar**.
 
-Los siguientes 25 movimientos aparecen según avanzas.
+Los siguientes 25 movimientos aparecen según avanzas. Una confirmación breve
+aparece en una esquina de la pantalla y desaparece sola; los errores y avisos se
+quedan en la página.
 
 **Ahorra tiempo con una regla.** Marca **Crear regla a partir de esta
 corrección** y revisa el **Patrón de la regla** (un texto corto, como el nombre
