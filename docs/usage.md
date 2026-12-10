@@ -173,7 +173,8 @@ similar amount. Each proposal shows the last charge and the last increase.
 - **Not recurring**: it is not a recurring charge, so it is hidden. **Propose
   again** brings it back.
 
-Neither button changes, validates or deletes any movement.
+Neither button changes, validates or deletes any movement. Confirming or
+dismissing a charge applies to all entries of the same counterparty.
 
 **Home** shows how many proposals wait for review. A monthly charge needs at
 least three charges to be found. To change that, see **Settings** →

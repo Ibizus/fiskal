@@ -181,7 +181,8 @@ importe parecido. Cada propuesta muestra el último cargo y la última subida.
 - **No es recurrente**: no es un cargo recurrente y se oculta. **Proponer de
   nuevo** lo recupera.
 
-Ningún botón cambia, valida ni borra movimientos.
+Ningún botón cambia, valida ni borra movimientos. Confirmar o descartar un
+cargo se aplica a todas las entradas de la misma contraparte.
 
 **Inicio** muestra cuántas propuestas esperan revisión. Un cargo mensual
 necesita al menos tres cargos para detectarse. Para cambiarlo, mira **Ajustes**
