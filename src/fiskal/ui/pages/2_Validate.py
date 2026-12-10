@@ -115,7 +115,8 @@ def _render_transaction(
             [None, *fitting],
             index=none_first_index(category_ids, category_id),
             format_func=category_option_label,
-            key=f"validate_{txn.id}_category",
+            # The type is part of the key so switching it clears a stale pick.
+            key=f"validate_{txn.id}_{chosen_type}_category",
         )
         chosen_cost_center = st.selectbox(
             translate("validate.cost_center"),

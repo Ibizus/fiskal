@@ -301,10 +301,35 @@ def test_validate_confirm_requires_category(isolated_profile: Path) -> None:
     (txn_id,) = _seed_pending(isolated_profile, [-1000])
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    assert app.selectbox(key=f"validate_{txn_id}_category").value is None
+    assert app.selectbox(key=f"validate_{txn_id}_expense_category").value is None
     app.button(key=f"validate_{txn_id}_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
+    assert [error.value for error in app.error] == [
+        "Choose a category before confirming."
+    ]
+    assert _stored(isolated_profile, txn_id).status == TransactionStatus.PENDING.value
+
+
+def test_validate_switching_type_clears_the_category_pick(
+    isolated_profile: Path,
+) -> None:
+    """A category picked for one type is cleared when the type changes."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(
+        expense_index
+    )
+    app.selectbox(key=f"validate_{txn_id}_type").select(
+        TransactionType.INCOME.value
+    ).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    income_box = app.selectbox(key=f"validate_{txn_id}_income_category")
+    assert income_box.value is None
+    app.button(key=f"validate_{txn_id}_submit").click().run()
     assert [error.value for error in app.error] == [
         "Choose a category before confirming."
     ]
@@ -318,7 +343,7 @@ def test_validate_offers_only_categories_that_fit_the_type(
     (txn_id,) = _seed_pending(isolated_profile, [500])
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    options = app.selectbox(key=f"validate_{txn_id}_category").options[1:]
+    options = app.selectbox(key=f"validate_{txn_id}_income_category").options[1:]
 
     assert options
     assert options == sorted(options, key=str.casefold)
@@ -387,7 +412,7 @@ def test_validate_rule_uses_edited_pattern(isolated_profile: Path) -> None:
     expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    app.selectbox(key=f"validate_{txn_id}_category").select_index(expense_index)
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(expense_index)
     app.checkbox(key=f"validate_{txn_id}_create_rule").check()
     app.text_input(key=f"validate_{txn_id}_pattern").input("custom pattern")
     app.button(key=f"validate_{txn_id}_submit").click().run()
@@ -485,7 +510,7 @@ def test_validate_preselects_history_type(isolated_profile: Path) -> None:
     assert app.selectbox(key=f"validate_{pending_id}_type").value == (
         TransactionType.SAVINGS_INVESTMENT.value
     )
-    assert app.selectbox(key=f"validate_{pending_id}_category").value.id == savings_id
+    assert app.selectbox(key=f"validate_{pending_id}_savings_investment_category").value.id == savings_id
 
 
 def _seed_import(isolated_profile: Path) -> None:
@@ -562,7 +587,7 @@ def test_validate_success_message_survives_the_rerun(isolated_profile: Path) -> 
     expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    app.selectbox(key=f"validate_{txn_id}_category").select_index(expense_index)
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(expense_index)
     app.button(key=f"validate_{txn_id}_submit").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
@@ -580,7 +605,7 @@ def test_validate_rule_validates_every_matching_pending_row(
     expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
 
     app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
-    app.selectbox(key=f"validate_{ids[0]}_category").select_index(expense_index)
+    app.selectbox(key=f"validate_{ids[0]}_expense_category").select_index(expense_index)
     app.checkbox(key=f"validate_{ids[0]}_create_rule").check()
     app.button(key=f"validate_{ids[0]}_submit").click().run()
 

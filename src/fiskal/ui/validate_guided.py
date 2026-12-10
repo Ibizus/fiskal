@@ -277,7 +277,8 @@ def _render_classification_form(
             translate("validate.category"),
             [None, *fitting],
             format_func=category_option_label,
-            key=f"{base}_category",
+            # The type is part of the key so switching it clears a stale pick.
+            key=f"{base}_{chosen_type}_category",
         )
         chosen_cost_center = st.selectbox(
             translate("validate.cost_center"),
