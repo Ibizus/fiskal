@@ -1143,6 +1143,30 @@ def test_transactions_page_puts_search_first_and_filters_in_expander(
     assert notes == ["Active advanced filters: 1"]
 
 
+def test_transactions_active_filter_count_skips_empty_custom_range(
+    isolated_profile: Path,
+) -> None:
+    """A custom period without dates narrows nothing and is not counted."""
+    _seed_pending(isolated_profile, [-1000, -2000])
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.selectbox(key="transactions_date_shortcut").select("custom").run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert not [c.value for c in app.caption if "Active advanced filters" in c.value]
+
+    app.date_input(key="transactions_date_from").set_value(date(2020, 1, 1)).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    notes = [c.value for c in app.caption if "Active advanced filters" in c.value]
+    assert notes == ["Active advanced filters: 1"]
+
+    app.selectbox(key="transactions_date_shortcut").select("this_month").run()
+
+    notes = [c.value for c in app.caption if "Active advanced filters" in c.value]
+    assert notes == ["Active advanced filters: 1"]
+
+
 def test_transactions_page_shows_totals(isolated_profile: Path) -> None:
     """The page shows totals for the whole filtered set above the table."""
     factory = build_session_factory(_profile_url(isolated_profile))

@@ -589,26 +589,19 @@ def _render_totals(
     )
 
 
-# Session-state keys of the filters inside the "Advanced search" expander.
-_ADVANCED_FILTER_KEYS = (
-    "transactions_account",
-    "transactions_type",
-    "transactions_status",
-    "transactions_category",
-    "transactions_cost_center",
-    "transactions_nature",
-    "transactions_income_source",
-    "transactions_date_shortcut",
-)
-
-
-def _active_advanced_filters() -> int:
-    """Count the advanced filters that currently narrow the list.
-
-    Widget values are already in the session state when the page reruns, so the
-    count is read before the filters are drawn and is never one run late.
-    """
-    return sum(1 for key in _ADVANCED_FILTER_KEYS if st.session_state.get(key))
+def _active_advanced_filters(filters: TransactionFilter) -> int:
+    """Count the advanced filters that narrow the list in the filter in effect."""
+    applied = (
+        filters.account_ids,
+        filters.transaction_type,
+        filters.status,
+        filters.category_ids,
+        filters.cost_center_ids,
+        filters.nature,
+        filters.income_source,
+        filters.operation_date_from or filters.operation_date_to,
+    )
+    return sum(1 for value in applied if value)
 
 
 def _render_filters(
@@ -616,9 +609,7 @@ def _render_filters(
 ) -> tuple[TransactionFilter, bool]:
     """Draw the search bar and the advanced filters; return the filter in effect."""
     query = st.text_input(translate("transactions.search"), key="transactions_query")
-    active = _active_advanced_filters()
-    if active:
-        st.caption(translate("transactions.advanced_active").format(count=active))
+    active_note = st.empty()
     with st.expander(translate("transactions.advanced_search")):
         selected_accounts = render_account_filter(accounts, "transactions")
         chosen_type = st.selectbox(
@@ -656,6 +647,11 @@ def _render_filters(
         operation_date_from=from_date,
         operation_date_to=to_date,
     )
+    active = _active_advanced_filters(filters)
+    if active:
+        active_note.caption(
+            translate("transactions.advanced_active").format(count=active)
+        )
     return filters, by_rule
 
 
