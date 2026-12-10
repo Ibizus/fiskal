@@ -12,21 +12,11 @@ AGPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ## Installation
 
-You need Python 3.12+ and [uv](https://docs.astral.sh/uv/).
-
-```bash
-git clone https://github.com/Ibizus/fiskal.git
-cd fiskal
-uv sync --all-extras
-```
+Follow the step-by-step [installation guide](docs/installation.md)
+([Spanish](docs/installation.es.md)) to go from nothing to a running app on
+Linux, macOS or Windows.
 
 ## Usage
-
-Run the test suite:
-
-```bash
-uv run pytest
-```
 
 Start the Streamlit UI:
 
@@ -44,6 +34,8 @@ uv run alembic -c migrations/alembic.ini upgrade head
 
 - [`docs/specification.md`](docs/specification.md) – product specification.
 - [`docs/roadmap.md`](docs/roadmap.md) – scope and ordered task list.
+- [`docs/installation.md`](docs/installation.md) – installation guide
+  ([Spanish](docs/installation.es.md)).
 - [`docs/usage.md`](docs/usage.md) – user guide ([Spanish](docs/usage.es.md)).
 - [`docs/usability-test.md`](docs/usability-test.md) – usability test script.
 - [`GLOSSARY.md`](GLOSSARY.md) – domain terminology.

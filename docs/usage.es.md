@@ -32,16 +32,16 @@ cortos.
 
 ## 2. Instalar y arrancar
 
-1. Instala Python 3.12+ y [uv](https://docs.astral.sh/uv/getting-started/installation/).
-2. Sigue la [instalación](installation.md) (en inglés).
-3. En una terminal, en la carpeta `fiskal`, ejecuta:
+1. Instala git, Python 3.12+ y uv, y luego descarga e instala Fiskal. Sigue la
+   [instalación](installation.es.md).
+2. En una terminal, en la carpeta `fiskal`, ejecuta:
 
    ```bash
    uv run streamlit run src/fiskal/ui/launcher.py
    ```
 
-4. El navegador abre Fiskal. Si no, abre la dirección que muestra la terminal
-   (normalmente `http://localhost:8501`).
+3. El navegador abre Fiskal. Si no, abre la dirección que muestra la
+   terminal, normalmente `http://localhost:8501`.
 
 Deja la terminal abierta mientras trabajas. Para parar, pulsa `Ctrl+C` en ella.
 
@@ -259,7 +259,7 @@ traducen.
 
 | Problema | Qué hacer |
 |---|---|
-| `uv: command not found` | Instala uv: [instalación](installation.md). |
+| `uv: command not found` | Instala uv: [instalación](installation.es.md). |
 | El navegador no muestra nada | Abre `http://localhost:8501` o la dirección de la terminal. |
 | Subida rechazada o error al importar | Usa el archivo original de Openbank. No lo vuelvas a guardar. |
 | «añade movimientos a los meses cerrados» | **Cierre de mes** → **Reabrir mes**, importa y vuelve a cerrar. |

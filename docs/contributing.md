@@ -29,13 +29,19 @@ Use conventional commits:
 
 ## Before submitting a PR
 
-1. Run the test suite:
+1. Install the development tools (see [Installation](installation.md) first):
+
+   ```bash
+   uv sync --all-extras
+   ```
+
+2. Run the test suite:
 
    ```bash
    uv run pytest
    ```
 
-2. Run linting and type checks:
+3. Run linting and type checks:
 
    ```bash
    uv run ruff format --check
@@ -43,14 +49,14 @@ Use conventional commits:
    uv run mypy --strict src/fiskal/domain src/fiskal/classification src/fiskal/importers
    ```
 
-3. Run migrations:
+4. Run migrations:
 
    ```bash
    uv run alembic -c migrations/alembic.ini upgrade head
    uv run alembic -c migrations/alembic.ini check
    ```
 
-4. Run the personal-data guard:
+5. Run the personal-data guard:
 
    ```bash
    uv run python scripts/guard_personal_data.py

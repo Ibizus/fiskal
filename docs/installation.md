@@ -1,31 +1,61 @@
 # Installation
 
-Fiskal is a Python application managed with [uv](https://docs.astral.sh/uv/).
+This guide takes you from nothing to a running Fiskal. It works on Linux,
+macOS and Windows. Spanish: [Instalación](installation.es.md).
 
-## Requirements
+## Prerequisites
 
-- Python 3.12 or newer.
-- [uv](https://docs.astral.sh/uv/getting-started/installation/).
+You need three tools: git, Python 3.12 or newer, and uv. Open a terminal
+(on Windows, PowerShell) and check each one:
 
-## Steps
+```bash
+git --version
+python3 --version   # on Windows: python --version
+uv --version
+```
 
-1. Clone the repository:
+Each command prints a version. If one fails, install that tool:
+
+- **git**: <https://git-scm.com/downloads>
+- **Python 3.12+**: <https://www.python.org/downloads/>. On Windows, tick
+  "Add python.exe to PATH" in the installer.
+- **uv**: <https://docs.astral.sh/uv/getting-started/installation/>
+  - Linux and macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+  - Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+
+Close and reopen the terminal after installing, then check again.
+
+## Install
+
+1. Download Fiskal:
 
    ```bash
    git clone https://github.com/Ibizus/fiskal.git
    cd fiskal
    ```
 
-2. Install dependencies and create the virtual environment:
+2. Install it. This needs the internet and takes a minute:
 
    ```bash
-   uv sync --all-extras
+   uv sync
    ```
 
-3. Verify the installation:
+## Start
 
-   ```bash
-   uv run pytest
-   ```
+In the `fiskal` folder, run (same command on every system):
 
-You are now ready to run Fiskal. See the [User guide](usage.md) ([Spanish](usage.es.md)) for next steps.
+```bash
+uv run streamlit run src/fiskal/ui/launcher.py
+```
+
+Your browser opens on Fiskal. If it does not, open the address the terminal
+prints, usually <http://localhost:8501>.
+
+To stop, press `Ctrl+C` in the terminal.
+
+To start again later, open a terminal, `cd fiskal`, and run the start command.
+
+## Next
+
+Read the [User guide](usage.md) ([Spanish](usage.es.md)). Your data stays on
+your computer. See [Local profile directory](profile-directory.md).
