@@ -39,7 +39,8 @@ movements, so export shorter periods for a busy account.
    uv run streamlit run src/fiskal/ui/launcher.py
    ```
 
-3. Your browser opens on Fiskal. If not, open `http://localhost:8501`.
+3. Your browser opens on Fiskal. If not, open the address the terminal prints,
+   usually `http://localhost:8501`.
 
 Keep the terminal open while you work. To stop, press `Ctrl+C` in it.
 

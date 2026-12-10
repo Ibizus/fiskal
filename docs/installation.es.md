@@ -48,7 +48,8 @@ En la carpeta `fiskal`, ejecuta (el mismo comando en todos los sistemas):
 uv run streamlit run src/fiskal/ui/launcher.py
 ```
 
-El navegador abre Fiskal. Si no, abre <http://localhost:8501>.
+El navegador abre Fiskal. Si no, abre la dirección que muestra la terminal,
+normalmente <http://localhost:8501>.
 
 Para parar, pulsa `Ctrl+C` en la terminal.
 
