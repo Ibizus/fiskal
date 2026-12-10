@@ -151,8 +151,9 @@ view**. Filters apply to all three.
 - **Real cost**: costs set to cover several months are spread evenly. A yearly
   120.00 insurance shows 10.00 a month.
 
-Pending, unclassified and internal-transfer movements are left out; the page
-says how many. **Download CSV** saves the table for a spreadsheet.
+Pending, unclassified and internal-transfer movements, and expenses in a cash
+account (section 8), are left out; the page says how many. **Download CSV**
+saves the table for a spreadsheet.
 
 ## 7. Recurring charges and double charges
 
@@ -180,11 +181,11 @@ money you withdrew went on. It never receives a statement and is left out of
 balances and balance checks. Create an account (section 3) and tick **Cash
 account (no bank import)**, then add the spending as manual entries.
 
-Reports count cash-account entries as real spending. The bank's cash
-withdrawal is also an expense (category *Miscellaneous*), so recording both
-counts the same money twice. To avoid it, when you validate the withdrawal,
-set its **Type** to *Savings / investment*: reports show it in a separate
-block, not in expenses.
+Cash is counted once. The bank's cash withdrawal is the expense (category
+*Miscellaneous*); if you do not want it to count as spending, set its **Type**
+to *Savings / investment*. Expenses in the cash account are only for you to see
+and filter: reports do not add them up, and say how many they left out. Income
+in the cash account counts as income.
 
 **Manual entry** (one movement not in any statement):
 

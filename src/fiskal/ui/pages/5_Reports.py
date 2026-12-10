@@ -70,16 +70,20 @@ def _render_filters(session: Session) -> TransactionFilter:
 
 
 def _render_exclusions(excluded: ExcludedMovements) -> None:
-    if excluded.total == 0:
-        return
-    st.caption(
-        translate("reports.excluded").format(
-            total=excluded.total,
-            internal=excluded.internal_transfer,
-            unclassified=excluded.unclassified,
-            pending=excluded.pending,
+    other = excluded.total - excluded.cash_expense
+    if other:
+        st.caption(
+            translate("reports.excluded").format(
+                total=other,
+                internal=excluded.internal_transfer,
+                unclassified=excluded.unclassified,
+                pending=excluded.pending,
+            )
         )
-    )
+    if excluded.cash_expense:
+        st.caption(
+            translate("reports.excluded_cash").format(count=excluded.cash_expense)
+        )
 
 
 def _month_columns(year: int) -> list[str]:

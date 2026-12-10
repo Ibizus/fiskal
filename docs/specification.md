@@ -376,7 +376,10 @@ transfers.
 A cash account (``is_cash``) has no bank import. It exists for manual entries
 and recurring templates, and it is excluded from balances and balance
 continuity checks. The Import page never offers a cash account for a
-statement.
+statement. Cash is counted once: the bank cash withdrawal is the expense
+(Miscellaneous by default, or savings if the user chooses), so expense
+movements in a cash account are informational and not added to spending totals.
+Cash-account income counts as income.
 
 ## Holders and income
 
@@ -420,10 +423,11 @@ Six Streamlit pages in the core:
    at once (OR inside one filter, AND across filters), and an operation-date
    range with this-month, last-month, this-year and last-year shortcuts.
    Totals for the whole filtered result — number of movements, income,
-   expenses and balance — are shown above the table. Unclassified movements
-   match only while the category and cost center filters are empty. Full
-   editing and deletion apply only to manual and template-generated rows;
-   imported bank data stays immutable (ADR 0007).
+   expenses and balance — are shown above the table. These totals show the
+   filtered movements as they are, including cash-account expenses.
+   Unclassified movements match only while the category and cost center
+   filters are empty. Full editing and deletion apply only to manual and
+   template-generated rows; imported bank data stays immutable (ADR 0007).
 4. **Overview**: current month against the 12-month average; default view merges
    all accounts, with a filter for one or several accounts; fixed and variable
    spending; savings; active notices; newly detected recurrences.
@@ -475,9 +479,10 @@ can instead anchor the default spread to the calendar year, so the period
 starts in January of the payment's year. A movement with no period and no
 default stays whole on its date in both views.
 
-The reports count cash-account movements, manual entries and
-template-generated entries as real spending, and exclude internal transfers,
-unclassified and pending rows, reporting how many movements were left out and
+The reports count manual entries and template-generated entries as real
+spending, and exclude internal transfers, unclassified and pending rows, and
+expense movements of cash accounts (the bank withdrawal already counts),
+reporting how many movements were left out and
 why. Refunds net against their category. Movements in more than one currency are
 never added together; each currency is reported separately. All three
 implemented reports can be downloaded as CSV with English headers, plain
