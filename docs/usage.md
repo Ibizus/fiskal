@@ -176,8 +176,9 @@ least three charges to be found. To change that, see **Settings** →
 **Recurring charges**.
 
 **Possible double charges** lists expenses with the same description and exact
-amount, in the same account and month. Check your receipt. Some alerts are
-false. **Dismiss** hides one; **Show again** brings it back.
+amount, in the same account, at most 3 days apart; each alert shows both
+movements. A monthly payment a month apart is not flagged. Check your receipt.
+Some alerts are false. **Dismiss** hides one; **Show again** brings it back.
 
 ## 8. Manual entries, templates, cash
 

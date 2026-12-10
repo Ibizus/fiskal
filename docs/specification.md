@@ -509,9 +509,9 @@ and are allowed on closed months.
 
 The **possible double-charge alert** is implemented on the same page: expense
 movements with the same normalized description and exactly the same amount in
-the same account and calendar month are listed so the user can check for a
-double charge. It only proposes; dismissals are stored per account,
-description, month and amount in `double_charge_dismissals` and are allowed on
+the same account at most 3 days apart are listed, each with its movements, so
+the user can check for a double charge. It only proposes; dismissals are stored
+per account, description, first movement date (in the `month` column) and amount in `double_charge_dismissals` and are allowed on
 closed months.
 
 Deviation alerts and manual budget caps are deferred to a later version; they

@@ -124,34 +124,31 @@ def _render_notices(
             st.rerun()
 
 
-def _double_row(alert: DoubleChargeAlert) -> dict[str, str]:
-    return {
-        translate("recurring.double.col_description"): alert.description_key,
-        translate("recurring.double.col_account"): alert.account_name,
-        translate("recurring.double.col_amount"): format_minor(
-            alert.amount_minor, alert.currency_code
-        ),
-        translate("recurring.double.col_dates"): ", ".join(
-            f"{day:%Y-%m-%d}" for day in alert.dates
-        ),
-    }
+def _double_rows(alert: DoubleChargeAlert) -> list[dict[str, str]]:
+    return [
+        {
+            translate("recurring.double.col_date"): f"{m.operation_date:%Y-%m-%d}",
+            translate("recurring.double.col_description"): m.description,
+            translate("recurring.double.col_amount"): format_minor(
+                m.amount_minor, alert.currency_code
+            ),
+            translate("recurring.double.col_account"): alert.account_name,
+        }
+        for m in alert.movements
+    ]
 
 
 def _render_double_charges(
     session: Session, alerts: list[DoubleChargeAlert], *, dismiss: bool
 ) -> None:
-    st.dataframe(
-        [_double_row(a) for a in alerts], hide_index=True, use_container_width=True
-    )
     action = "recurring.double.dismiss" if dismiss else "recurring.double.reconsider"
     for alert in alerts:
         columns = st.columns([3, 1])
-        columns[0].write(
-            f"{alert.description_key} ({alert.account_name}, {alert.month:%Y-%m})"
-        )
+        with columns[0]:
+            st.dataframe(_double_rows(alert), hide_index=True, use_container_width=True)
         key = (
             f"double_{dismiss}_{alert.account_id}_{alert.description_key}"
-            f"_{alert.month}_{alert.amount_minor}"
+            f"_{alert.first_date}_{alert.amount_minor}"
         )
         if columns[1].button(translate(action), key=key):
             if dismiss:

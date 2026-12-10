@@ -183,8 +183,9 @@ necesita al menos tres cargos para detectarse. Para cambiarlo, mira **Ajustes**
 → **Cargos recurrentes**.
 
 **Posibles cargos dobles** lista gastos con la misma descripción y el mismo
-importe exacto, en la misma cuenta y mes. Comprueba tu recibo. Algunas alertas
-son falsas. **Descartar** oculta una; **Mostrar de nuevo** la recupera.
+importe exacto, en la misma cuenta, con 3 días o menos entre ellos; cada alerta
+muestra ambos movimientos. Un pago mensual separado por un mes no se marca.
+Comprueba tu recibo. Algunas alertas son falsas. **Descartar** oculta una; **Mostrar de nuevo** la recupera.
 
 ## 8. Movimientos manuales, plantillas, efectivo
 

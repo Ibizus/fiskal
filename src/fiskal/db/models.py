@@ -628,7 +628,7 @@ class DoubleChargeDismissal(Base):
     """The user's dismissal of one possible double-charge alert.
 
     An alert is identified by the account, the normalized description, the
-    calendar month (stored as the first day of the month) and the exact amount
+    date of its first movement (stored in ``month``) and the exact amount
     in minor units, not by transaction ids, so the dismissal survives
     re-imports. It is user data: it never touches imported movements and is
     allowed on closed months.

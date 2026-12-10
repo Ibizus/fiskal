@@ -42,15 +42,17 @@ def _charge(session: Session, account, day: date, amount: int = PRICE, **kw):
 
 
 def test_planted_double_charge_is_detected(session: Session) -> None:
-    """Same description, amount, account and month raise one alert."""
+    """Two identical charges on the same day raise one alert listing both."""
     account = _account(session)
     _charge(session, account, date(2024, 3, 2), counterparty="Fuel Stop")
-    _charge(session, account, date(2024, 3, 20), counterparty=None)
+    _charge(session, account, date(2024, 3, 2), counterparty=None)
     [alert] = detect_double_charges(session)
     assert alert.description_key == "card purchase fuel stop 12"
-    assert alert.month == date(2024, 3, 1)
+    assert alert.first_date == date(2024, 3, 2)
     assert alert.amount_minor == PRICE
-    assert alert.dates == (date(2024, 3, 2), date(2024, 3, 20))
+    assert [
+        (m.operation_date, m.description, m.amount_minor) for m in alert.movements
+    ] == [(date(2024, 3, 2), "card purchase fuel stop 12", PRICE)] * 2
     assert not alert.dismissed
 
 
@@ -70,12 +72,26 @@ def test_different_amounts_do_not_alert(session: Session) -> None:
     assert detect_double_charges(session) == []
 
 
-def test_different_months_do_not_alert(session: Session) -> None:
-    """The same charge at the end and the start of two months is not flagged."""
+def test_monthly_settlements_do_not_alert(session: Session) -> None:
+    """A monthly payment drifting around the month boundary is not a double."""
     account = _account(session)
-    _charge(session, account, date(2024, 3, 31))
-    _charge(session, account, date(2024, 4, 1))
+    for amount in (48_007, 10_578):
+        _charge(session, account, date(2025, 9, 1), amount, description="loan")
+        _charge(session, account, date(2025, 9, 30), amount, description="loan")
     assert detect_double_charges(session) == []
+
+
+def test_three_days_apart_alerts_four_do_not(session: Session) -> None:
+    """The limit is three days inclusive."""
+    account = _account(session)
+    _charge(session, account, date(2024, 3, 1))
+    _charge(session, account, date(2024, 3, 4))
+    [alert] = detect_double_charges(session)
+    assert [m.operation_date.day for m in alert.movements] == [1, 4]
+    other = _account(session, name="Other")
+    _charge(session, other, date(2024, 3, 1))
+    _charge(session, other, date(2024, 3, 5))
+    assert [a.account_id for a in detect_double_charges(session)] == [account.id]
 
 
 def test_different_accounts_do_not_alert(session: Session) -> None:
@@ -126,12 +142,12 @@ def test_dismissal_is_remembered_and_idempotent(session: Session) -> None:
     """A dismissal is stored once, survives new movements and can be cleared."""
     account = _account(session)
     _charge(session, account, date(2024, 3, 2))
-    _charge(session, account, date(2024, 3, 20))
+    _charge(session, account, date(2024, 3, 3))
     [alert] = detect_double_charges(session)
     dismiss_double_charge(session, alert)
     dismiss_double_charge(session, alert)
     assert session.scalar(select(func.count(DoubleChargeDismissal.id))) == 1
-    _charge(session, account, date(2024, 3, 25))
+    _charge(session, account, date(2024, 3, 3))
     [again] = detect_double_charges(session)
     assert again.dismissed
     clear_double_charge_dismissal(session, again)
@@ -145,7 +161,7 @@ def test_page_dismisses_an_alert(isolated_profile: Path) -> None:
     with factory() as session:
         account = _account(session)
         _charge(session, account, date(2024, 3, 2))
-        _charge(session, account, date(2024, 3, 20))
+        _charge(session, account, date(2024, 3, 3))
     app = AppTest.from_file(str(PAGE)).run()
     assert not app.exception
     [button] = [b for b in app.button if b.key.startswith("double_True_")]
