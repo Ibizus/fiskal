@@ -15,7 +15,7 @@ import streamlit as st
 from sqlalchemy.orm import Session
 
 from fiskal.classification import ValidationError, return_to_queue, validate_transaction
-from fiskal.db.models import Category, CostCenter, Transaction
+from fiskal.db.models import Account, Category, CostCenter, Transaction
 from fiskal.domain.enums import (
     CategoryNature,
     IncomeSource,
@@ -589,34 +589,58 @@ def _render_totals(
     )
 
 
-def _render_table(session: Session) -> None:
-    accounts = list_accounts(session, active_only=False)
-    if not accounts:
-        st.info(translate("transactions.empty"))
-        return
+# Session-state keys of the filters inside the "Advanced search" expander.
+_ADVANCED_FILTER_KEYS = (
+    "transactions_account",
+    "transactions_type",
+    "transactions_status",
+    "transactions_category",
+    "transactions_cost_center",
+    "transactions_nature",
+    "transactions_income_source",
+    "transactions_date_shortcut",
+)
 
-    selected_accounts = render_account_filter(accounts, "transactions")
-    chosen_type = st.selectbox(
-        translate("transactions.type"),
-        _TYPE_OPTIONS,
-        format_func=_type_option_label,
-        key="transactions_type",
-    )
-    chosen_status = st.selectbox(
-        translate("transactions.status"),
-        _STATUS_OPTIONS,
-        format_func=_status_option_label,
-        key="transactions_status",
-    )
-    categories, cost_centers, nature = _render_catalog_filters(session)
-    income_source = st.selectbox(
-        translate("transactions.income_source"),
-        _INCOME_SOURCE_OPTIONS,
-        format_func=_income_source_option_label,
-        key="transactions_income_source",
-    )
-    from_date, to_date = render_period_filter("transactions")
+
+def _active_advanced_filters() -> int:
+    """Count the advanced filters that currently narrow the list.
+
+    Widget values are already in the session state when the page reruns, so the
+    count is read before the filters are drawn and is never one run late.
+    """
+    return sum(1 for key in _ADVANCED_FILTER_KEYS if st.session_state.get(key))
+
+
+def _render_filters(
+    session: Session, accounts: list[Account]
+) -> tuple[TransactionFilter, bool]:
+    """Draw the search bar and the advanced filters; return the filter in effect."""
     query = st.text_input(translate("transactions.search"), key="transactions_query")
+    active = _active_advanced_filters()
+    if active:
+        st.caption(translate("transactions.advanced_active").format(count=active))
+    with st.expander(translate("transactions.advanced_search")):
+        selected_accounts = render_account_filter(accounts, "transactions")
+        chosen_type = st.selectbox(
+            translate("transactions.type"),
+            _TYPE_OPTIONS,
+            format_func=_type_option_label,
+            key="transactions_type",
+        )
+        chosen_status = st.selectbox(
+            translate("transactions.status"),
+            _STATUS_OPTIONS,
+            format_func=_status_option_label,
+            key="transactions_status",
+        )
+        categories, cost_centers, nature = _render_catalog_filters(session)
+        income_source = st.selectbox(
+            translate("transactions.income_source"),
+            _INCOME_SOURCE_OPTIONS,
+            format_func=_income_source_option_label,
+            key="transactions_income_source",
+        )
+        from_date, to_date = render_period_filter("transactions")
 
     by_rule = chosen_status == VALIDATED_BY_RULE
     filters = TransactionFilter(
@@ -632,6 +656,15 @@ def _render_table(session: Session) -> None:
         operation_date_from=from_date,
         operation_date_to=to_date,
     )
+    return filters, by_rule
+
+
+def _render_table(
+    session: Session,
+    accounts: list[Account],
+    filters: TransactionFilter,
+    by_rule: bool,
+) -> None:
     _render_totals(session, filters, accounts[0].currency_code)
     transactions = list_transactions(session, filters, limit=LIST_LIMIT)
     if not transactions:
@@ -693,8 +726,14 @@ def main() -> None:
     st.header(translate("nav.transactions"))
     show_flashes()
     with open_session() as session:
+        accounts = list_accounts(session, active_only=False)
+        if not accounts:
+            _render_entries(session)
+            st.info(translate("transactions.empty"))
+            return
+        filters, by_rule = _render_filters(session, accounts)
         _render_entries(session)
-        _render_table(session)
+        _render_table(session, accounts, filters, by_rule)
 
 
 if __name__ == "__main__":

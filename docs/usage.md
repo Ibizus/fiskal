@@ -128,9 +128,11 @@ groups** → **Return group to pending**.
 
 ### Check your movements
 
-**Transactions** lists everything. Use the filters (**Period**, **Account**,
-**Category**, **Status**, **Search**). The totals above the table cover the
-whole result. Only the 500 latest rows are listed.
+**Transactions** lists everything. Type in **Search** to find a movement. Open
+**Advanced search** for the other filters (**Period**, **Account**,
+**Category**, **Status**); a note above it shows how many are active while it
+is closed. The totals above the table cover the whole result. Only the 500
+latest rows are listed.
 
 - Status **Validated by rule** shows what your rules accepted. To correct one,
   use **Send back to the queue**.

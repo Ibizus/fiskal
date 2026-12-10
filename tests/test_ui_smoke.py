@@ -1122,6 +1122,27 @@ def test_transactions_page_has_date_and_income_source_controls(
     ]
 
 
+def test_transactions_page_puts_search_first_and_filters_in_expander(
+    isolated_profile: Path,
+) -> None:
+    """Search comes first, the filters sit in a collapsed expander with a count."""
+    _seed_pending(isolated_profile, [-1000, -2000])
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert app.text_input[0].key == "transactions_query"
+    labels = [e.label for e in app.expander]
+    assert labels[:2] == ["Advanced search", "New manual entry"]
+    assert not [c.value for c in app.caption if "Active advanced filters" in c.value]
+
+    app.selectbox(key="transactions_status").select("pending").run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    notes = [c.value for c in app.caption if "Active advanced filters" in c.value]
+    assert notes == ["Active advanced filters: 1"]
+
+
 def test_transactions_page_shows_totals(isolated_profile: Path) -> None:
     """The page shows totals for the whole filtered set above the table."""
     factory = build_session_factory(_profile_url(isolated_profile))
