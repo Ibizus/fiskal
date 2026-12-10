@@ -63,7 +63,7 @@ afterwards.
 | # | Task | Done when |
 |---|---|---|
 | 1 | Start Fiskal and switch the language to Spanish, then back to English. | Interface changes and changes back. |
-| 2 | Create an account named "Everyday" in EUR. | Green confirmation. |
+| 2 | Create an account named "Everyday" in EUR. | Confirmation pops up. |
 | 3 | Import `statement.xls` into "Everyday". | Import summary shown. |
 | 4 | Say how many movements were added and how many are still pending. | Correct numbers from the summary. |
 | 5 | Import the same file again. Say what happened. | Understands nothing was duplicated. |
