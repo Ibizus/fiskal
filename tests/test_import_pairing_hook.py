@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from fiskal.classification.pairing_service import confirm_pair, reject_pair
 from fiskal.db.base import Base
 from fiskal.db.engine import make_engine
-from fiskal.db.models import Account, RejectedPair, Transaction
+from fiskal.db.models import Account, ClosedMonth, RejectedPair, Transaction
 from fiskal.importers import OpenbankImporter, import_statement
-from fiskal.importers.base import ImportRevertError, ImportSummary
+from fiskal.importers.base import ClosedMonthRevertError, ImportSummary
 from fiskal.importers.service import revert_import
 from tests.support.openbank_synthetic import (
     GenerationOptions,
@@ -206,18 +206,47 @@ def test_proposed_pair_count_counts_movements_not_proposals(
     assert result.summary.proposed_pair_count == 1
 
 
-def test_revert_import_with_confirmed_pair_is_refused(
+def test_revert_import_with_confirmed_pair_releases_the_partner(
     session: Session, account_a: Account, account_b: Account, tmp_path: Path
 ) -> None:
-    """An import whose movement is paired cannot be reverted."""
+    """Reverting a paired import deletes it and unpairs the partner kept elsewhere."""
     result_a, result_b = _import_both(session, account_a, account_b, tmp_path)
     proposal = result_b.pair_proposals[0]
     confirm_pair(session, proposal.source_id, proposal.candidate_id)
+    in_a = proposal.candidate_id
+    in_b = proposal.source_id
+    assert session.get(Transaction, in_a).account_id == account_a.id
 
-    with pytest.raises(ImportRevertError, match="paired"):
+    impact = revert_import(session, result_a.import_id)
+
+    assert impact.paired_count == 1
+    assert impact.released_partner_count == 1
+    assert session.get(Transaction, in_a) is None
+    partner = session.get(Transaction, in_b)
+    assert partner is not None
+    assert partner.paired_transaction_id is None
+    assert partner.status == "pending"
+    assert partner.transaction_type != "internal_transfer"
+    assert partner.category_id is None
+
+
+def test_revert_import_with_pair_inside_closed_month_partner_is_refused(
+    session: Session, account_a: Account, account_b: Account, tmp_path: Path
+) -> None:
+    """A partner in a closed month blocks the revert and nothing changes."""
+    result_a, result_b = _import_both(session, account_a, account_b, tmp_path)
+    proposal = result_b.pair_proposals[0]
+    confirm_pair(session, proposal.source_id, proposal.candidate_id)
+    partner = session.get(Transaction, proposal.source_id)
+    assert partner is not None
+    session.add(ClosedMonth(month=partner.operation_date.replace(day=1)))
+    session.commit()
+
+    with pytest.raises(ClosedMonthRevertError):
         revert_import(session, result_a.import_id)
-    session.rollback()
+
     assert session.get(Transaction, proposal.candidate_id) is not None
+    assert session.get(Transaction, proposal.candidate_id).paired_transaction_id
 
 
 def test_revert_import_with_rejected_pair_drops_rejection(

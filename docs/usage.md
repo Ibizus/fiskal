@@ -94,7 +94,11 @@ The **Import summary** shows what was added. Read **Warnings** if any appear.
 **Still pending** is what you must review next. Importing a file twice is safe;
 nothing is duplicated.
 
-To undo: **Revert an import** → choose it → **Revert import**.
+To undo: **Revert an import** → choose it. You see how many movements will be
+deleted, how many are already validated and how many are paired as internal
+transfers. Tick the confirmation, then press **Revert import**. Rules you
+created stay; a paired movement kept in another import goes back to **Validate**.
+A closed month blocks the revert until you reopen it.
 
 ### Validate
 

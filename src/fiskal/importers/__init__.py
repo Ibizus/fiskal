@@ -17,7 +17,12 @@ from fiskal.importers.base import (
     ParsedStatement,
 )
 from fiskal.importers.openbank import OpenbankImporter
-from fiskal.importers.service import import_statement, revert_import
+from fiskal.importers.service import (
+    RevertImpact,
+    import_statement,
+    preview_revert,
+    revert_import,
+)
 
 __all__ = [
     "ImportResult",
@@ -29,6 +34,8 @@ __all__ = [
     "NearDuplicate",
     "OpenbankImporter",
     "ParsedStatement",
+    "RevertImpact",
     "import_statement",
+    "preview_revert",
     "revert_import",
 ]

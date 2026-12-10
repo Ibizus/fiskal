@@ -97,8 +97,12 @@ El **Resumen de la importación** muestra lo añadido. Lee los **Avisos** si
 salen. **Aún pendientes** es lo que debes revisar ahora. Importar un archivo
 dos veces es seguro; nada se duplica.
 
-Para deshacer: **Revertir una importación** → elígela → **Revertir
-importación**.
+Para deshacer: **Revertir una importación** → elígela. Verás cuántos
+movimientos se borrarán, cuántos ya están validados y cuántos están emparejados
+como transferencias internas. Marca la confirmación y pulsa **Revertir
+importación**. Las reglas que creaste se conservan; un movimiento emparejado que
+sigue en otra importación vuelve a **Validar**. Un mes cerrado bloquea la
+reversión hasta que lo reabras.
 
 ### Validar
 

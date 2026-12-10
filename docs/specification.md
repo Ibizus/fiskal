@@ -261,10 +261,17 @@ uploads and downloads with unexpected dates.
 
 ### Import revert
 
-An import can be reverted as a whole while none of its transactions has been
-validated by hand or paired as an internal transfer and its month is not closed.
-Rejected pair decisions involving its transactions are deleted with it.
-Otherwise only single transactions can be deleted, with a confirmation. Data imported from the bank (dates, amount,
+An import can be reverted as a whole, even when some of its movements are
+validated or paired as internal transfers, as long as none of its movements, nor
+the partner of a pair, is in a closed month. Before anything is deleted the
+interface shows how many movements will be removed, how many are validated and
+how many are paired, and asks for an explicit confirmation; no import is
+preselected. A partner kept in another import loses its pair and returns to the
+pending queue, unclassified. Rules created from validations stay. Rejected pair
+decisions involving the removed transactions are deleted with it. The revert is
+atomic: it happens completely or not at all.
+
+Single transactions can also be deleted, with a confirmation. Data imported from the bank (dates, amount,
 description, balance) is never edited; only classification and note are
 editable. Manual entries are fully editable.
 
@@ -329,7 +336,7 @@ Cross-cutting business rules:
   validated, correct one (it then sticks as a manual classification) or send it
   back to the queue. An explicit bulk action with a preview can reapply rules
   to validated history. Rule-validated transactions do not feed history
-  suggestions, do not block reverting their import, and can still be paired as
+  suggestions, do not need special handling when their import is reverted, and can still be paired as
   internal transfers.
 - **Refunds**: an incoming transfer from a person with no rule of its own is a
   refund that nets against its category in the month it arrives. It is not

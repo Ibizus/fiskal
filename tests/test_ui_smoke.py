@@ -433,8 +433,7 @@ def test_validate_preselects_history_type(isolated_profile: Path) -> None:
     assert app.selectbox(key=f"validate_{pending_id}_category").value.id == savings_id
 
 
-def test_import_revert_shows_success_message(isolated_profile: Path) -> None:
-    """Reverting an import shows the confirmation after the page reruns."""
+def _seed_import(isolated_profile: Path) -> None:
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         seed_neutral_data(session)
@@ -444,12 +443,36 @@ def test_import_revert_shows_success_message(isolated_profile: Path) -> None:
         session.add(Import(account_id=account.id, file_name="demo.xls", file_hash="h"))
         session.commit()
 
+
+def test_import_revert_requires_selection_and_confirmation(
+    isolated_profile: Path,
+) -> None:
+    """No import is preselected; the button waits for the confirmation."""
+    _seed_import(isolated_profile)
+    factory = build_session_factory(_profile_url(isolated_profile))
+
     app = AppTest.from_file(str(PAGES_DIR / "1_Import.py")).run()
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert app.selectbox(key="revert_import_select").value is None
+    assert not [b for b in app.button if b.label == "Revert import"]
+
+    with factory() as session:
+        import_row = session.execute(select(Import)).scalar_one()
+        session.expunge(import_row)
+    app.selectbox(key="revert_import_select").set_value(import_row).run()
+    assert "Rules you created from validations stay." in [m.value for m in app.markdown]
     revert = next(b for b in app.button if b.label == "Revert import")
+    assert revert.disabled
+    with factory() as session:
+        assert session.execute(select(Import)).first() is not None
+
+    app.checkbox(key=f"revert_confirm_{import_row.id}").check().run()
+    revert = next(b for b in app.button if b.label == "Revert import")
+    assert not revert.disabled
     revert.click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
-    assert "Import reverted." in [s.value for s in app.success]
+    assert any(s.value.startswith("Import reverted:") for s in app.success)
     with factory() as session:
         assert session.execute(select(Import)).first() is None
 

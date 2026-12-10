@@ -124,6 +124,10 @@ class ImportRevertError(Exception):
     """Raised when a whole import cannot be reverted."""
 
 
+class ImportNotFoundError(ImportRevertError):
+    """Raised when the import to revert no longer exists."""
+
+
 class ClosedMonthRevertError(ImportRevertError):
     """Raised when an import to revert has movements in a closed month.
 
