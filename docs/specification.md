@@ -489,12 +489,18 @@ last increase. The amount tolerance and the minimum occurrences are profile
 settings (defaults 10%, 3 and 2 for yearly) edited in Settings and validated
 in the domain layer. Notices are implemented: pending proposals show on the
 page and as a Home alert, and an increase of a confirmed charge shows until
-acknowledged (stored in `profile_settings`, no new table). The possible
-double-charge alert is not implemented yet. The
+acknowledged (stored in `profile_settings`, no new table). The
 detector considers only expense movements and leaves out internal transfers and
 movements generated from recurring templates. Confirmations and dismissals are
 stored per normalized counterparty and currency in `recurring_charge_decisions`
 and are allowed on closed months.
+
+The **possible double-charge alert** is implemented on the same page: expense
+movements with the same normalized description and exactly the same amount in
+the same account and calendar month are listed so the user can check for a
+double charge. It only proposes; dismissals are stored per account,
+description, month and amount in `double_charge_dismissals` and are allowed on
+closed months.
 
 Deviation alerts and manual budget caps are deferred to a later version; they
 are a query layer on top and require no model change.

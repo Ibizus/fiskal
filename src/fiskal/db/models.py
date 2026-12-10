@@ -622,3 +622,36 @@ class RecurringChargeDecision(Base):
             name="ck_recurring_charge_decisions_decision",
         ),
     )
+
+
+class DoubleChargeDismissal(Base):
+    """The user's dismissal of one possible double-charge alert.
+
+    An alert is identified by the account, the normalized description, the
+    calendar month (stored as the first day of the month) and the exact amount
+    in minor units, not by transaction ids, so the dismissal survives
+    re-imports. It is user data: it never touches imported movements and is
+    allowed on closed months.
+    """
+
+    __tablename__ = "double_charge_dismissals"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id"))
+    description_key: Mapped[str] = mapped_column(String(500))
+    month: Mapped[date] = mapped_column(Date)
+    amount_minor: Mapped[int] = mapped_column(Integer)
+    dismissed_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(UTC),
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "account_id",
+            "description_key",
+            "month",
+            "amount_minor",
+            name="uq_double_charge_dismissals_key",
+        ),
+    )
