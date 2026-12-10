@@ -31,16 +31,15 @@ movements, so export shorter periods for a busy account.
 
 ## 2. Install and start
 
-1. Install Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
-2. Follow [Installation](installation.md).
-3. In a terminal, in the `fiskal` folder, run:
+1. Install git, Python 3.12+ and uv, then download and install Fiskal. Follow
+   [Installation](installation.md).
+2. In a terminal, in the `fiskal` folder, run:
 
    ```bash
    uv run streamlit run src/fiskal/ui/launcher.py
    ```
 
-4. Your browser opens on Fiskal. If not, open the address the terminal prints
-   (usually `http://localhost:8501`).
+3. Your browser opens on Fiskal. If not, open `http://localhost:8501`.
 
 Keep the terminal open while you work. To stop, press `Ctrl+C` in it.
 
