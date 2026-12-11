@@ -138,8 +138,8 @@ difieren mucho, desmarca **Crear también una regla para esta descripción**.
 **Movimientos** lista todo. Escribe en **Buscar** para encontrar un
 movimiento. Abre **Búsqueda avanzada** para el resto de filtros (**Periodo**,
 **Cuenta**, **Categoría**, **Estado**); una nota sobre ella indica cuántos
-están activos mientras está cerrada. Los totales sobre la tabla cubren todo el
-resultado. Solo se listan los 500 últimos.
+están activos. Los totales sobre la tabla cubren todo el resultado. Solo se
+listan los 500 últimos.
 
 - El estado **Validado por regla** muestra lo que aceptaron tus reglas. Para
   corregir uno, usa **Devolver a la cola**.
