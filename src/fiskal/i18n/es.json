@@ -426,6 +426,8 @@
   "status.validated": "Validado",
   "status.validated_by_rule": "Validado por regla",
   "transactions.account": "Cuenta",
+  "transactions.advanced_active": "Filtros avanzados activos: {count}",
+  "transactions.advanced_search": "Búsqueda avanzada",
   "transactions.all_income_sources": "Todos los orígenes del ingreso",
   "transactions.all_natures": "Fijos y variables",
   "transactions.all_statuses": "Todos los estados",

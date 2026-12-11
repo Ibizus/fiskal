@@ -426,6 +426,8 @@
   "status.validated": "Validated",
   "status.validated_by_rule": "Validated by rule",
   "transactions.account": "Account",
+  "transactions.advanced_active": "Active advanced filters: {count}",
+  "transactions.advanced_search": "Advanced search",
   "transactions.all_income_sources": "All income sources",
   "transactions.all_natures": "Fixed and variable",
   "transactions.all_statuses": "All statuses",
