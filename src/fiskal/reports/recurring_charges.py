@@ -184,11 +184,14 @@ def detect_recurring_charges(session: Session) -> list[RecurringCharge]:
     settings = load_detection_settings(session)
     found: list[RecurringCharge] = []
     for key, txns in groups.items():
-        latest = txns[-1]
-        name = (latest.counterparty or latest.normalized_description).strip()
+        by_occurrence = {(t.operation_date, -t.amount_minor): t for t in txns}
         occurrences = [Occurrence(t.operation_date, -t.amount_minor) for t in txns]
         for recurrence in detect_recurrences(occurrences, settings):
             increase = recurrence.last_increase
+            # The name comes from this recurrence's own latest charge, never
+            # from the group: one group can hold several loans or plans.
+            latest = by_occurrence[(recurrence.last.day, recurrence.last.amount_minor)]
+            name = (latest.counterparty or latest.normalized_description).strip()
             decision = decisions.get(key)
             charge = RecurringCharge(
                 counterparty_key=key[0],

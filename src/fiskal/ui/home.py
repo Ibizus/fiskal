@@ -48,11 +48,13 @@ def render_home() -> None:
             translate("home.recurring_alert").format(count=recurring_pending),
             icon="🔁",
         )
-        st.page_link(
-            "pages/7_Recurring_charges.py",
-            label=translate("nav.recurring_charges"),
+        if st.button(
+            translate("home.recurring_review"),
+            type="primary",
             icon="🔁",
-        )
+            use_container_width=True,
+        ):
+            st.switch_page("pages/7_Recurring_charges.py")
 
     st.subheader(translate("home.links"))
     for path, label_key, icon in WORKING_PAGES:

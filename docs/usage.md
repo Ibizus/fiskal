@@ -168,9 +168,13 @@ Open **Recurring charges**.
 Fiskal **proposes** expenses that repeat (monthly, quarterly, yearly) with a
 similar amount. Each proposal shows the last charge and the last increase.
 
-- **Confirm**: keep it. You get a notice if the price rises later (**Got it**
-  clears it).
-- **Dismiss**: hide it. **Propose again** brings it back.
+- **Yes, recurring**: you agree it is a recurring charge. You get a notice if
+  the price rises later (**Got it** clears it).
+- **Not recurring**: it is not a recurring charge, so it is hidden. **Propose
+  again** brings it back.
+
+Neither button changes, validates or deletes any movement. Confirming or
+dismissing a charge applies to all entries of the same counterparty.
 
 **Home** shows how many proposals wait for review. A monthly charge needs at
 least three charges to be found. To change that, see **Settings** →

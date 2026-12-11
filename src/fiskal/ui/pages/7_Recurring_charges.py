@@ -70,9 +70,12 @@ def _render_group(
     *,
     actions: tuple[tuple[str, Decision | None], ...],
 ) -> None:
-    st.dataframe([_row(c) for c in charges], hide_index=True, use_container_width=True)
+    # st.table wraps long names instead of truncating them, so charges that
+    # differ only by trailing digits stay distinguishable.
+    st.table([_row(c) for c in charges])
     for charge in charges:
-        label = f"{charge.name} ({charge.currency_code})"
+        amount = format_minor(charge.last_amount_minor, charge.currency_code)
+        label = f"{charge.name} ({amount})"
         columns = st.columns([3, *([1] * len(actions))])
         columns[0].write(label)
         for column, (text_key, decision) in zip(columns[1:], actions, strict=False):
@@ -179,6 +182,7 @@ def main() -> None:
     st.set_page_config(page_title=translate("nav.recurring_charges"), page_icon="🔁")
     st.header(translate("nav.recurring_charges"))
     st.caption(translate("recurring.intro"))
+    st.caption(translate("recurring.decision_help"))
     show_flashes()
     with open_session() as session:
         charges = detect_recurring_charges(session)

@@ -73,7 +73,7 @@ afterwards.
 | 9 | In **Transactions**, find all expenses of one category and give the total. | Correct total. |
 | 10 | Close January 2024. | Month shows as closed. |
 | 11 | Import `recurring.xls`. If it fails, find out why and fix it. | Understands January is closed, reopens it and imports. |
-| 12 | Open **Recurring charges**. Confirm the monthly subscription. | Subscription is in the confirmed list. |
+| 12 | Open **Recurring charges**. Mark the monthly subscription as recurring. | Subscription is in the confirmed list. |
 | 13 | Find the possible double charge and dismiss it. | Alert moved to dismissed. |
 | 14 | In **Reports**, open the yearly summary for 2024 and download it as CSV. | File saved. |
 | 15 | Add a manual cash entry: coffee, `-2.50`, on a new cash account. | Entry in Transactions, marked Manual. |
