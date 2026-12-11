@@ -1,18 +1,21 @@
 """Recurring-charge report: proposals and confirmed recurring charges.
 
-Movements are grouped by normalized counterparty (and currency, so currencies
-are never mixed) and each group goes through the pure detector in
-``fiskal.domain.recurring_charges``. Only charges are considered: movements of
-type expense. Internal transfers, refunds, income, savings and the movements
-generated from recurring templates are left out (a template movement is
-recurring by construction).
+Movements are grouped by entry (normalized counterparty plus stable digit
+words) and currency, so currencies are never mixed, and each group goes
+through the pure detector in ``fiskal.domain.recurring_charges``. Only charges
+are considered: movements of type expense. Internal transfers, refunds,
+income, savings and the movements generated from recurring templates are left
+out (a template movement is recurring by construction).
 
 The detector only proposes. The user's confirm or dismiss decision is stored in
-``recurring_charge_decisions`` keyed by counterparty and currency, so it
-survives re-imports. Decisions are user data: they never change a movement and
-are allowed on closed months. A confirmed charge is listed while the detector
-still finds it in the data. One counterparty can hold several recurring charges
-(one per amount cluster); they share the counterparty's decision.
+``recurring_charge_decisions`` keyed by entry and currency, so it survives
+re-imports. An entry is the counterparty plus the stable digit words of its
+description (see ``entry_keys``), so two loans that differ only by their number
+decide independently; the amount is not part of it, so a price increase keeps
+the decision. Decisions are user data: they never change a movement and are
+allowed on closed months. A confirmed charge is listed while the detector
+still finds it in the data. One entry can hold several amount clusters (before
+and after a price change); they share the entry's decision.
 
 The detector thresholds are profile settings (``profile_settings``, validated
 by ``DetectionSettings``). Notices need no table of their own: a proposal
@@ -40,6 +43,7 @@ from fiskal.domain.recurring_charges import (
     Interval,
     Occurrence,
     detect_recurrences,
+    entry_keys,
     normalize_counterparty,
 )
 from fiskal.profile_settings import get_setting, set_setting
@@ -62,11 +66,11 @@ class RecurringCharge:
     """One detected recurring charge, with the user's decision if any.
 
     Amounts are positive integer minor units. ``last_increase_*`` are ``None``
-    unless an older recurring charge of the same counterparty, at the same
+    unless an older recurring charge of the same entry, at the same
     interval and a lower amount, ended before this one started.
     """
 
-    counterparty_key: str
+    entry_key: str
     name: str
     currency_code: str
     interval: Interval
@@ -124,7 +128,7 @@ def _ack_key(charge: RecurringCharge) -> str:
     raw = "|".join(
         (
             charge.currency_code,
-            charge.counterparty_key,
+            charge.entry_key,
             charge.interval.value,
             str(charge.last_increase_amount_minor),
         )
@@ -143,9 +147,19 @@ def pending_proposal_count(session: Session) -> int:
     return sum(1 for c in detect_recurring_charges(session) if c.decision is None)
 
 
-def _group_key(txn: Transaction) -> tuple[str, str] | None:
-    key = normalize_counterparty(txn.counterparty or txn.normalized_description)
-    return (key, txn.currency_code) if key else None
+def _groups(session: Session) -> dict[tuple[str, str], list[Transaction]]:
+    """Group the charges by (entry key, currency)."""
+    by_counterparty: dict[tuple[str, str], list[Transaction]] = {}
+    for txn in _charges(session):
+        base = normalize_counterparty(txn.counterparty or txn.normalized_description)
+        if base:
+            by_counterparty.setdefault((base, txn.currency_code), []).append(txn)
+    groups: dict[tuple[str, str], list[Transaction]] = {}
+    for (_, currency), txns in by_counterparty.items():
+        keys = entry_keys([t.counterparty or t.normalized_description for t in txns])
+        for key, txn in zip(keys, txns, strict=True):
+            groups.setdefault((key, currency), []).append(txn)
+    return groups
 
 
 def _charges(session: Session) -> list[Transaction]:
@@ -164,7 +178,7 @@ def _charges(session: Session) -> list[Transaction]:
 
 def _decisions(session: Session) -> dict[tuple[str, str], Decision]:
     return {
-        (row.counterparty_key, row.currency_code): Decision(row.decision)
+        (row.entry_key, row.currency_code): Decision(row.decision)
         for row in session.execute(select(RecurringChargeDecision)).scalars()
     }
 
@@ -175,11 +189,7 @@ def detect_recurring_charges(session: Session) -> list[RecurringCharge]:
     Charges are ordered by the date of their latest occurrence (most recent
     first), then by name and amount, so the order is stable.
     """
-    groups: dict[tuple[str, str], list[Transaction]] = {}
-    for txn in _charges(session):
-        key = _group_key(txn)
-        if key is not None:
-            groups.setdefault(key, []).append(txn)
+    groups = _groups(session)
     decisions = _decisions(session)
     settings = load_detection_settings(session)
     found: list[RecurringCharge] = []
@@ -194,7 +204,7 @@ def detect_recurring_charges(session: Session) -> list[RecurringCharge]:
             name = (latest.counterparty or latest.normalized_description).strip()
             decision = decisions.get(key)
             charge = RecurringCharge(
-                counterparty_key=key[0],
+                entry_key=key[0],
                 name=name,
                 currency_code=key[1],
                 interval=recurrence.interval,
@@ -228,24 +238,24 @@ def detect_recurring_charges(session: Session) -> list[RecurringCharge]:
 def record_decision(
     session: Session,
     *,
-    counterparty_key: str,
+    entry_key: str,
     currency_code: str,
     decision: Decision,
 ) -> None:
-    """Store (or replace) the decision for a counterparty and currency.
+    """Store (or replace) the decision for an entry and currency.
 
     Recording the same decision again changes nothing.
     """
     row = session.execute(
         select(RecurringChargeDecision).where(
-            RecurringChargeDecision.counterparty_key == counterparty_key,
+            RecurringChargeDecision.entry_key == entry_key,
             RecurringChargeDecision.currency_code == currency_code,
         )
     ).scalar_one_or_none()
     if row is None:
         session.add(
             RecurringChargeDecision(
-                counterparty_key=counterparty_key,
+                entry_key=entry_key,
                 currency_code=currency_code,
                 decision=decision.value,
             )
@@ -256,20 +266,18 @@ def record_decision(
     session.commit()
     if decision is Decision.CONFIRMED:
         for charge in detect_recurring_charges(session):
-            if (charge.counterparty_key, charge.currency_code) == (
-                counterparty_key,
+            if (charge.entry_key, charge.currency_code) == (
+                entry_key,
                 currency_code,
             ):
                 acknowledge_increase(session, charge)
 
 
-def clear_decision(
-    session: Session, *, counterparty_key: str, currency_code: str
-) -> None:
+def clear_decision(session: Session, *, entry_key: str, currency_code: str) -> None:
     """Forget the decision, so the charge is proposed again if still detected."""
     row = session.execute(
         select(RecurringChargeDecision).where(
-            RecurringChargeDecision.counterparty_key == counterparty_key,
+            RecurringChargeDecision.entry_key == entry_key,
             RecurringChargeDecision.currency_code == currency_code,
         )
     ).scalar_one_or_none()

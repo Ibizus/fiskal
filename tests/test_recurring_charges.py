@@ -22,6 +22,7 @@ from fiskal.domain.recurring_charges import (
     Interval,
     Occurrence,
     detect_recurrences,
+    entry_keys,
     normalize_counterparty,
 )
 from fiskal.profile_settings import set_setting
@@ -187,7 +188,7 @@ def test_service_detects_and_reports_last_increase(session: Session) -> None:
     account = _account(session)
     _plant(session, account, [PRICE] * 3 + [jumped] * 3)
     newer, older = detect_recurring_charges(session)
-    assert newer.counterparty_key == older.counterparty_key == "stream co"
+    assert newer.entry_key == older.entry_key == "stream co"
     assert newer.interval is Interval.MONTHLY
     assert newer.decision is None
     assert newer.last_increase_date == date(2024, 4, 5)
@@ -250,7 +251,7 @@ def test_confirm_dismiss_and_idempotency(session: Session) -> None:
     """Decisions are stored once per counterparty and replaced, never duplicated."""
     account = _account(session)
     _plant(session, account, [PRICE] * 3)
-    key = {"counterparty_key": "stream co", "currency_code": "EUR"}
+    key = {"entry_key": "stream co", "currency_code": "EUR"}
 
     record_decision(session, decision=Decision.CONFIRMED, **key)
     record_decision(session, decision=Decision.CONFIRMED, **key)
@@ -272,7 +273,7 @@ def test_decision_survives_new_movements(session: Session) -> None:
     _plant(session, account, [PRICE] * 3)
     record_decision(
         session,
-        counterparty_key="stream co",
+        entry_key="stream co",
         currency_code="EUR",
         decision=Decision.CONFIRMED,
     )
@@ -289,7 +290,7 @@ def test_confirmed_charge_stays_listed_after_big_rise(session: Session) -> None:
     _plant(session, account, [PRICE] * 3)
     record_decision(
         session,
-        counterparty_key="stream co",
+        entry_key="stream co",
         currency_code="EUR",
         decision=Decision.CONFIRMED,
     )
@@ -317,6 +318,56 @@ def test_loans_differing_by_number_keep_their_own_description(
         48_000: "PERIODICA PRESTAMO 1001 100",
         10_578: "PERIODICA PRESTAMO 1002 103",
     }
+
+
+def _plant_loans(session: Session, account, months: range, rise: int = 0) -> None:
+    for month in months:
+        day = date(2025, month, 28)
+        _charge(session, account, day, 48_000 + rise, counterparty="LOAN 1001 100")
+        _charge(session, account, day, 10_578, counterparty="LOAN 1002 103")
+
+
+def _loan(session: Session, number: str):
+    return next(c for c in detect_recurring_charges(session) if number in c.entry_key)
+
+
+def test_entry_keys_keep_stable_numbers_and_drop_varying_tokens() -> None:
+    """A repeated digit word identifies the entry; a one-off token is dropped."""
+    keys = entry_keys(["Loan 1001 card 7731", "Loan 1001 card 8842", "Loan 1002 x"])
+    assert keys[0] == keys[1] == "loan 1001 card"
+    assert keys[2] == "loan x"
+
+
+def test_two_loans_decide_independently(session: Session) -> None:
+    """Confirming one loan leaves the other, with another number, undecided."""
+    account = _account(session)
+    _plant_loans(session, account, range(8, 11))
+    first = _loan(session, "1001")
+    assert first.entry_key != _loan(session, "1002").entry_key
+    record_decision(
+        session,
+        entry_key=first.entry_key,
+        currency_code="EUR",
+        decision=Decision.CONFIRMED,
+    )
+    assert _loan(session, "1001").decision is Decision.CONFIRMED
+    assert _loan(session, "1002").decision is None
+
+
+def test_decision_survives_amount_increase_and_reimport(session: Session) -> None:
+    """A loan keeps its decision when its amount rises and movements are re-added."""
+    account = _account(session)
+    _plant_loans(session, account, range(5, 8))
+    key = _loan(session, "1001").entry_key
+    record_decision(
+        session, entry_key=key, currency_code="EUR", decision=Decision.DISMISSED
+    )
+    session.query(Transaction).delete()
+    session.commit()
+    _plant_loans(session, account, range(5, 11), rise=4_000)
+    assert _loan(session, "1001").entry_key == key
+    assert _loan(session, "1001").decision is Decision.DISMISSED
+    assert _loan(session, "1002").decision is None
 
 
 def test_page_confirms_a_proposal(isolated_profile: Path) -> None:
@@ -385,7 +436,7 @@ def test_pending_proposal_count(session: Session) -> None:
     assert pending_proposal_count(session) == 1
     record_decision(
         session,
-        counterparty_key="stream co",
+        entry_key="stream co",
         currency_code="EUR",
         decision=Decision.DISMISSED,
     )
@@ -400,7 +451,7 @@ def test_increase_of_confirmed_charge_is_a_notice_until_acknowledged(
     _plant(session, account, [PRICE] * 3)
     record_decision(
         session,
-        counterparty_key="stream co",
+        entry_key="stream co",
         currency_code="EUR",
         decision=Decision.CONFIRMED,
     )
@@ -418,7 +469,7 @@ def test_confirming_acknowledges_existing_increase(session: Session) -> None:
     _plant(session, _account(session), [PRICE] * 3 + [1_200] * 3)
     record_decision(
         session,
-        counterparty_key="stream co",
+        entry_key="stream co",
         currency_code="EUR",
         decision=Decision.CONFIRMED,
     )
@@ -433,7 +484,7 @@ def test_page_shows_notices_and_acknowledges(isolated_profile: Path) -> None:
         _plant(session, account, [PRICE] * 3)
         record_decision(
             session,
-            counterparty_key="stream co",
+            entry_key="stream co",
             currency_code="EUR",
             decision=Decision.CONFIRMED,
         )

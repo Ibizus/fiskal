@@ -25,6 +25,7 @@ fixed:
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -100,7 +101,16 @@ INTERVAL_DAY_BANDS: dict[Interval, tuple[int, int]] = {
     Interval.ANNUAL: (350, 380),
 }
 
+STABLE_WORD_MIN_COUNT = 2
 _NON_WORD_RE = re.compile(r"[\W_]+")
+
+
+def _words(text: str) -> list[str]:
+    return _NON_WORD_RE.sub(" ", text.casefold()).split()
+
+
+def _has_digit(word: str) -> bool:
+    return any(c.isdigit() for c in word)
 
 
 def normalize_counterparty(text: str) -> str:
@@ -111,8 +121,26 @@ def normalize_counterparty(text: str) -> str:
     whitespace is collapsed, so "ACME Cloud #123" and "Acme  Cloud" group
     together. An empty result means the text carries no usable name.
     """
-    words = _NON_WORD_RE.sub(" ", text.casefold()).split()
-    return " ".join(word for word in words if not any(c.isdigit() for c in word))
+    return " ".join(word for word in _words(text) if not _has_digit(word))
+
+
+def entry_keys(texts: list[str]) -> list[str]:
+    """Return the identity of the recurring entry each text belongs to.
+
+    ``texts`` are the descriptions of charges that share one normalized
+    counterparty. An entry's identity is that counterparty plus its stable
+    digit words, such as a loan number: a digit word is stable when it shows up
+    in at least two of the charges (a card or reference token that varies shows
+    up once). The amount is never part of
+    the identity, so an entry keeps its key when its price rises.
+    """
+    split = [_words(text) for text in texts]
+    counts = Counter(word for words in split for word in set(words) if _has_digit(word))
+    stable = {word for word, count in counts.items() if count >= STABLE_WORD_MIN_COUNT}
+    return [
+        " ".join(w for w in words if not _has_digit(w) or w in stable)
+        for words in split
+    ]
 
 
 @dataclass(frozen=True)

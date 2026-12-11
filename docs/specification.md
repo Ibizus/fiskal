@@ -504,8 +504,9 @@ page and as a Home alert, and an increase of a confirmed charge shows until
 acknowledged (stored in `profile_settings`, no new table). The
 detector considers only expense movements and leaves out internal transfers and
 movements generated from recurring templates. Confirmations and dismissals are
-stored per normalized counterparty and currency in `recurring_charge_decisions`
-and are allowed on closed months.
+stored per entry and currency in `recurring_charge_decisions` (the entry is the
+normalized counterparty plus the stable digit words of the description, such as
+a loan number; never the amount) and are allowed on closed months.
 
 The **possible double-charge alert** is implemented on the same page: expense
 movements with the same normalized description and exactly the same amount in
