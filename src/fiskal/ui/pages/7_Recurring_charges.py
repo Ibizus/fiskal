@@ -1,9 +1,9 @@
 """Recurring charges page: proposals to confirm or dismiss, and confirmed charges.
 
-The detector only proposes. Each decision is stored by counterparty and
-currency (shared by every recurring charge of that counterparty), so it
-survives re-imports and is allowed on closed months. All logic lives in
-``fiskal.reports.recurring_charges``; this page only renders it.
+The detector only proposes. Each decision is stored by entry (the
+counterparty plus its long numbers, such as a loan number; see ``entry_key``)
+and currency, so it survives re-imports and is allowed on closed months. All
+logic lives in ``fiskal.reports.recurring_charges``; this page only renders it.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _row(charge: RecurringCharge) -> dict[str, str]:
 
 def _key(charge: RecurringCharge, action: str) -> str:
     return (
-        f"recurring_{action}_{charge.currency_code}_{charge.counterparty_key}"
+        f"recurring_{action}_{charge.currency_code}_{charge.entry_key}"
         f"_{charge.last_amount_minor}"
     )
 
@@ -83,13 +83,13 @@ def _render_group(
                 if decision is None:
                     clear_decision(
                         session,
-                        counterparty_key=charge.counterparty_key,
+                        entry_key=charge.entry_key,
                         currency_code=charge.currency_code,
                     )
                 else:
                     record_decision(
                         session,
-                        counterparty_key=charge.counterparty_key,
+                        entry_key=charge.entry_key,
                         currency_code=charge.currency_code,
                         decision=decision,
                     )

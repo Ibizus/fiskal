@@ -100,7 +100,16 @@ INTERVAL_DAY_BANDS: dict[Interval, tuple[int, int]] = {
     Interval.ANNUAL: (350, 380),
 }
 
+ENTRY_NUMBER_MIN_DIGITS = 6
 _NON_WORD_RE = re.compile(r"[\W_]+")
+
+
+def _words(text: str) -> list[str]:
+    return _NON_WORD_RE.sub(" ", text.casefold()).split()
+
+
+def _has_digit(word: str) -> bool:
+    return any(c.isdigit() for c in word)
 
 
 def normalize_counterparty(text: str) -> str:
@@ -111,8 +120,29 @@ def normalize_counterparty(text: str) -> str:
     whitespace is collapsed, so "ACME Cloud #123" and "Acme  Cloud" group
     together. An empty result means the text carries no usable name.
     """
-    words = _NON_WORD_RE.sub(" ", text.casefold()).split()
-    return " ".join(word for word in words if not any(c.isdigit() for c in word))
+    return " ".join(word for word in _words(text) if not _has_digit(word))
+
+
+def entry_key(text: str) -> str:
+    """Return the identity of the recurring entry a charge description belongs to.
+
+    An entry's identity is the normalized counterparty plus its long numbers:
+    a word made only of digits with at least ``ENTRY_NUMBER_MIN_DIGITS`` digits
+    identifies a loan or contract (such as 1002880), so two loans that differ
+    only by that number are separate entries. Every other word containing a
+    digit (dates such as 12/2026, years, short numbers, amounts, masked card or
+    reference tokens) is dropped, as in ``normalize_counterparty``. The amount
+    is never part of the identity, so an entry keeps its key when its price
+    rises. A description whose long number changes on every charge splits into
+    one entry per charge and is not detected as recurring: the conservative
+    failure.
+    """
+    return " ".join(
+        word
+        for word in _words(text)
+        if not _has_digit(word)
+        or (word.isdigit() and len(word) >= ENTRY_NUMBER_MIN_DIGITS)
+    )
 
 
 @dataclass(frozen=True)
