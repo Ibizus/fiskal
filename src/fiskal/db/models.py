@@ -595,10 +595,10 @@ class MonthCloseEvent(Base):
 class RecurringChargeDecision(Base):
     """The user's decision on a proposed recurring charge.
 
-    The decision is keyed by the entry (normalized counterparty plus the stable
-    digit words of its description) and the currency, not by transaction ids, so
-    it survives re-imports and new movements. It is user data: it never touches
-    imported movements and is allowed on closed months.
+    The decision is keyed by the entry (normalized counterparty plus the long
+    numbers of its description, see ``entry_key``) and the currency, not by
+    transaction ids, so it survives re-imports and new movements. It is user
+    data: it never touches imported movements and is allowed on closed months.
     """
 
     __tablename__ = "recurring_charge_decisions"

@@ -1,9 +1,9 @@
 """Recurring charges page: proposals to confirm or dismiss, and confirmed charges.
 
 The detector only proposes. Each decision is stored by entry (the
-counterparty plus its stable digit words, such as a loan number) and currency, so it
-survives re-imports and is allowed on closed months. All logic lives in
-``fiskal.reports.recurring_charges``; this page only renders it.
+counterparty plus its long numbers, such as a loan number; see ``entry_key``)
+and currency, so it survives re-imports and is allowed on closed months. All
+logic lives in ``fiskal.reports.recurring_charges``; this page only renders it.
 """
 
 from __future__ import annotations
