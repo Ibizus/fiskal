@@ -25,7 +25,6 @@ fixed:
 from __future__ import annotations
 
 import re
-from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -101,7 +100,7 @@ INTERVAL_DAY_BANDS: dict[Interval, tuple[int, int]] = {
     Interval.ANNUAL: (350, 380),
 }
 
-STABLE_WORD_MIN_COUNT = 2
+ENTRY_NUMBER_MIN_DIGITS = 6
 _NON_WORD_RE = re.compile(r"[\W_]+")
 
 
@@ -124,23 +123,26 @@ def normalize_counterparty(text: str) -> str:
     return " ".join(word for word in _words(text) if not _has_digit(word))
 
 
-def entry_keys(texts: list[str]) -> list[str]:
-    """Return the identity of the recurring entry each text belongs to.
+def entry_key(text: str) -> str:
+    """Return the identity of the recurring entry a charge description belongs to.
 
-    ``texts`` are the descriptions of charges that share one normalized
-    counterparty. An entry's identity is that counterparty plus its stable
-    digit words, such as a loan number: a digit word is stable when it shows up
-    in at least two of the charges (a card or reference token that varies shows
-    up once). The amount is never part of
-    the identity, so an entry keeps its key when its price rises.
+    An entry's identity is the normalized counterparty plus its long numbers:
+    a word made only of digits with at least ``ENTRY_NUMBER_MIN_DIGITS`` digits
+    identifies a loan or contract (such as 1002880), so two loans that differ
+    only by that number are separate entries. Every other word containing a
+    digit (dates such as 12/2026, years, short numbers, amounts, masked card or
+    reference tokens) is dropped, as in ``normalize_counterparty``. The amount
+    is never part of the identity, so an entry keeps its key when its price
+    rises. A description whose long number changes on every charge splits into
+    one entry per charge and is not detected as recurring: the conservative
+    failure.
     """
-    split = [_words(text) for text in texts]
-    counts = Counter(word for words in split for word in set(words) if _has_digit(word))
-    stable = {word for word, count in counts.items() if count >= STABLE_WORD_MIN_COUNT}
-    return [
-        " ".join(w for w in words if not _has_digit(w) or w in stable)
-        for words in split
-    ]
+    return " ".join(
+        word
+        for word in _words(text)
+        if not _has_digit(word)
+        or (word.isdigit() and len(word) >= ENTRY_NUMBER_MIN_DIGITS)
+    )
 
 
 @dataclass(frozen=True)

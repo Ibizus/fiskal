@@ -1,7 +1,7 @@
 """Recurring-charge report: proposals and confirmed recurring charges.
 
-Movements are grouped by entry (normalized counterparty plus stable digit
-words) and currency, so currencies are never mixed, and each group goes
+Movements are grouped by entry (normalized counterparty plus long numbers)
+and currency, so currencies are never mixed, and each group goes
 through the pure detector in ``fiskal.domain.recurring_charges``. Only charges
 are considered: movements of type expense. Internal transfers, refunds,
 income, savings and the movements generated from recurring templates are left
@@ -9,8 +9,8 @@ out (a template movement is recurring by construction).
 
 The detector only proposes. The user's confirm or dismiss decision is stored in
 ``recurring_charge_decisions`` keyed by entry and currency, so it survives
-re-imports. An entry is the counterparty plus the stable digit words of its
-description (see ``entry_keys``), so two loans that differ only by their number
+re-imports. An entry is the counterparty plus the long numbers of its
+description (see ``entry_key``), so two loans that differ only by their number
 decide independently; the amount is not part of it, so a price increase keeps
 the decision. Decisions are user data: they never change a movement and are
 allowed on closed months. A confirmed charge is listed while the detector
@@ -43,7 +43,7 @@ from fiskal.domain.recurring_charges import (
     Interval,
     Occurrence,
     detect_recurrences,
-    entry_keys,
+    entry_key,
     normalize_counterparty,
 )
 from fiskal.profile_settings import get_setting, set_setting
@@ -149,16 +149,11 @@ def pending_proposal_count(session: Session) -> int:
 
 def _groups(session: Session) -> dict[tuple[str, str], list[Transaction]]:
     """Group the charges by (entry key, currency)."""
-    by_counterparty: dict[tuple[str, str], list[Transaction]] = {}
-    for txn in _charges(session):
-        base = normalize_counterparty(txn.counterparty or txn.normalized_description)
-        if base:
-            by_counterparty.setdefault((base, txn.currency_code), []).append(txn)
     groups: dict[tuple[str, str], list[Transaction]] = {}
-    for (_, currency), txns in by_counterparty.items():
-        keys = entry_keys([t.counterparty or t.normalized_description for t in txns])
-        for key, txn in zip(keys, txns, strict=True):
-            groups.setdefault((key, currency), []).append(txn)
+    for txn in _charges(session):
+        text = txn.counterparty or txn.normalized_description
+        if normalize_counterparty(text):
+            groups.setdefault((entry_key(text), txn.currency_code), []).append(txn)
     return groups
 
 

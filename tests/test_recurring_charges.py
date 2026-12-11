@@ -22,7 +22,7 @@ from fiskal.domain.recurring_charges import (
     Interval,
     Occurrence,
     detect_recurrences,
-    entry_keys,
+    entry_key,
     normalize_counterparty,
 )
 from fiskal.profile_settings import set_setting
@@ -308,66 +308,83 @@ def test_loans_differing_by_number_keep_their_own_description(
     for month in (8, 9, 10):
         day = date(2025, month, 28)
         _charge(
-            session, account, day, 48_000, counterparty="PERIODICA PRESTAMO 1001 100"
+            session, account, day, 48_000, counterparty="PERIODICA PRESTAMO 1002880 100"
         )
         _charge(
-            session, account, day, 10_578, counterparty="PERIODICA PRESTAMO 1002 103"
+            session, account, day, 10_578, counterparty="PERIODICA PRESTAMO 1002881 103"
         )
     found = {c.last_amount_minor: c.name for c in detect_recurring_charges(session)}
     assert found == {
-        48_000: "PERIODICA PRESTAMO 1001 100",
-        10_578: "PERIODICA PRESTAMO 1002 103",
+        48_000: "PERIODICA PRESTAMO 1002880 100",
+        10_578: "PERIODICA PRESTAMO 1002881 103",
     }
 
 
 def _plant_loans(session: Session, account, months: range, rise: int = 0) -> None:
     for month in months:
         day = date(2025, month, 28)
-        _charge(session, account, day, 48_000 + rise, counterparty="LOAN 1001 100")
-        _charge(session, account, day, 10_578, counterparty="LOAN 1002 103")
+        _charge(session, account, day, 48_000 + rise, counterparty="LOAN 1002880 100")
+        _charge(session, account, day, 10_578, counterparty="LOAN 1002881 103")
 
 
 def _loan(session: Session, number: str):
     return next(c for c in detect_recurring_charges(session) if number in c.entry_key)
 
 
-def test_entry_keys_keep_stable_numbers_and_drop_varying_tokens() -> None:
-    """A repeated digit word identifies the entry; a one-off token is dropped."""
-    keys = entry_keys(["Loan 1001 card 7731", "Loan 1001 card 8842", "Loan 1002 x"])
-    assert keys[0] == keys[1] == "loan 1001 card"
-    assert keys[2] == "loan x"
+def test_entry_key_keeps_long_numbers_and_drops_other_digit_words() -> None:
+    """A long number identifies the entry; dates, short numbers and tokens do not."""
+    assert entry_key("Loan 1002880 card 7731") == "loan 1002880 card"
+    assert entry_key("Loan 1002880 card 8842") == "loan 1002880 card"
+    assert entry_key("Loan 1002881 x") == "loan 1002881 x"
+    assert entry_key("Ref 12345 2026 x9") == "ref"
+
+
+def test_dated_descriptions_stay_one_entry(session: Session) -> None:
+    """A monthly fee whose description carries the month and year is one entry."""
+    account = _account(session)
+    for year, month in ((2026, 10), (2026, 11), (2026, 12), (2027, 1)):
+        _charge(
+            session,
+            account,
+            date(year, month, 5),
+            PRICE,
+            counterparty=f"CUOTA GIMNASIO {month:02d}/{year}",
+        )
+    (charge,) = detect_recurring_charges(session)
+    assert charge.entry_key == "cuota gimnasio"
+    assert charge.occurrence_count == FOUR
 
 
 def test_two_loans_decide_independently(session: Session) -> None:
     """Confirming one loan leaves the other, with another number, undecided."""
     account = _account(session)
     _plant_loans(session, account, range(8, 11))
-    first = _loan(session, "1001")
-    assert first.entry_key != _loan(session, "1002").entry_key
+    first = _loan(session, "1002880")
+    assert first.entry_key != _loan(session, "1002881").entry_key
     record_decision(
         session,
         entry_key=first.entry_key,
         currency_code="EUR",
         decision=Decision.CONFIRMED,
     )
-    assert _loan(session, "1001").decision is Decision.CONFIRMED
-    assert _loan(session, "1002").decision is None
+    assert _loan(session, "1002880").decision is Decision.CONFIRMED
+    assert _loan(session, "1002881").decision is None
 
 
 def test_decision_survives_amount_increase_and_reimport(session: Session) -> None:
     """A loan keeps its decision when its amount rises and movements are re-added."""
     account = _account(session)
     _plant_loans(session, account, range(5, 8))
-    key = _loan(session, "1001").entry_key
+    key = _loan(session, "1002880").entry_key
     record_decision(
         session, entry_key=key, currency_code="EUR", decision=Decision.DISMISSED
     )
     session.query(Transaction).delete()
     session.commit()
     _plant_loans(session, account, range(5, 11), rise=4_000)
-    assert _loan(session, "1001").entry_key == key
-    assert _loan(session, "1001").decision is Decision.DISMISSED
-    assert _loan(session, "1002").decision is None
+    assert _loan(session, "1002880").entry_key == key
+    assert _loan(session, "1002880").decision is Decision.DISMISSED
+    assert _loan(session, "1002881").decision is None
 
 
 def test_page_confirms_a_proposal(isolated_profile: Path) -> None:

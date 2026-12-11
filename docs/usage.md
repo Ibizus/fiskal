@@ -177,9 +177,11 @@ similar amount. Each proposal shows the last charge and the last increase.
 
 Neither button changes, validates or deletes any movement. Confirming or
 dismissing a charge applies to that one entry only: two charges of the same
-counterparty whose descriptions differ by a stable number, such as a loan
-number, are decided separately. The decision survives re-imports and price
-increases.
+counterparty whose descriptions differ by a long number (six digits or more),
+such as a loan or contract number, are decided separately. Dates and shorter
+numbers in the description are ignored. The decision survives re-imports and
+price increases. A charge whose description carries a long number that changes
+every time is not found as recurring.
 
 **Home** shows how many proposals wait for review. A monthly charge needs at
 least three charges to be found. To change that, see **Settings** →
