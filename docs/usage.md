@@ -39,8 +39,9 @@ movements, so export shorter periods for a busy account.
    uv run streamlit run src/fiskal/ui/launcher.py
    ```
 
-3. Your browser opens on Fiskal. If not, open the address the terminal prints,
-   usually `http://localhost:8501`.
+3. Your browser opens on Fiskal. If not, open the address yourself:
+   normally `http://localhost:8501`. If that port is busy, Streamlit uses the
+   next free one (8502 and up) and still opens the browser.
 
 Keep the terminal open while you work. To stop, press `Ctrl+C` in it.
 
@@ -270,7 +271,7 @@ translated.
 | Problem | What to do |
 |---|---|
 | `uv: command not found` | Install uv: [Installation](installation.md). |
-| Browser shows nothing | Open `http://localhost:8501` or the address in the terminal. |
+| Browser shows nothing | Open `http://localhost:8501`. If that port was busy when you started Fiskal, try `8502` and up. If you closed the tab and cannot find it, press `Ctrl+C` in the terminal and start Fiskal again. |
 | Upload refused or import error | Use the original Openbank file. Do not re-save it. |
 | "adds movements to the closed months" | **Month close** → **Reopen month**, import, then close again. |
 | "Create an account above…" | Create an account first (section 3). |
