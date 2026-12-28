@@ -211,28 +211,6 @@ def test_group_with_person_is_validated_by_hand_and_rule_has_no_person(
     assert _statuses(_refresh(session, rows)) == {TransactionStatus.PENDING.value}
 
 
-def test_group_with_the_rule_cost_center_is_validated_by_the_rule(
-    session: Session,
-) -> None:
-    """The same cost center on group and rule leaves the rows to the rule."""
-    account = _account(session)
-    center = _cost_center(session)
-    rows = _bulk_transactions(session, account=account, description="shop", count=ROWS)
-
-    outcome = confirm_group(
-        session,
-        GroupKey("shop", EXPENSE),
-        _classification(_category(session), cost_center_id=center.id),
-        create_rule=True,
-        rule_cost_center_id=center.id,
-    )
-
-    assert outcome.rule is not None
-    for row in _refresh(session, rows):
-        assert row.rule_id == outcome.rule.id
-        assert row.cost_center_id == center.id
-
-
 def test_rule_pattern_must_be_part_of_the_group_description(
     session: Session,
 ) -> None:

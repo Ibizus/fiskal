@@ -6,7 +6,6 @@ from datetime import date
 from pathlib import Path
 from uuid import UUID, uuid4
 
-import pytest
 from sqlalchemy import select
 from streamlit.testing.v1 import AppTest
 
@@ -20,7 +19,7 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
-from fiskal.services import list_categories, list_cost_centers
+from fiskal.services import list_categories
 from fiskal.ui.validate_guided import GROUP_PAGE_SIZE, group_widget_key
 
 PAGE = Path(__file__).resolve().parents[1] / "src/fiskal/ui/pages/2_Validate.py"
@@ -28,7 +27,7 @@ SHOP_ROWS = 4
 BIG_ROWS = 300
 EXTRA_GROUPS = 12
 SECOND_PAGE_GROUPS = EXTRA_GROUPS - GROUP_PAGE_SIZE
-SELECTBOXES_PER_GROUP = 5
+SELECTBOXES_PER_GROUP = 4
 VIEW_KEY = "validate_view"
 EXPENSE = GroupDirection.EXPENSE
 
@@ -192,38 +191,7 @@ def test_guided_confirm_without_rule_creates_no_rule(isolated_profile: Path) -> 
 
     assert _statuses(isolated_profile, "shop") == {TransactionStatus.VALIDATED.value}
     assert _user_rules(isolated_profile) == []
-    personal = _cost_center_ids(isolated_profile)["costcenter.personal"]
-    assert {r.cost_center_id for r in _rows(isolated_profile, "shop")} == {personal}
     assert [s.value for s in app.toast] == ["4 movements validated."]
-
-
-def _cost_center_ids(profile: Path) -> dict[str | None, UUID]:
-    with _factory(profile)() as session:
-        return {center.name_key: center.id for center in list_cost_centers(session)}
-
-
-@pytest.mark.parametrize("rule_center", [None, "costcenter.household"])
-def test_guided_rule_stores_only_its_own_cost_center(
-    isolated_profile: Path, rule_center: str | None
-) -> None:
-    """The group keeps Personal; the rule and its other rows use the rule's field."""
-    _seed(isolated_profile, {("shop", -1000): SHOP_ROWS, ("shop online", -800): 1})
-    app = _open_guided()
-    centers = _cost_center_ids(isolated_profile)
-    rule_field = app.selectbox(key=f"{_shop_key()}_rule_cost_center")
-    assert rule_field.value is None
-    if rule_center is not None:
-        rule_field.select_index(list(centers).index(rule_center) + 1)
-    _confirm_shop(app, isolated_profile, create_rule=True)
-
-    expected = centers[rule_center] if rule_center else None
-    (rule,) = _user_rules(isolated_profile)
-    assert rule.cost_center_id == expected
-    personal = centers["costcenter.personal"]
-    assert {r.cost_center_id for r in _rows(isolated_profile, "shop")} == {personal}
-    (other,) = _rows(isolated_profile, "shop online")
-    assert other.status == TransactionStatus.VALIDATED.value
-    assert other.cost_center_id == expected
 
 
 def test_guided_confirm_requires_a_category(isolated_profile: Path) -> None:

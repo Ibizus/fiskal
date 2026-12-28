@@ -317,10 +317,9 @@ loaded, under 5% of a month's transactions reach the manual queue.
    still goes through the validation queue with that cost center preselected.
 7. Validation queue: validate (a single action that accepts the fields as
    shown, whether or not they were changed); on correction the app offers
-   "create rule" with an editable proposed pattern and the rule's own cost
-   center, empty by default. Creating the rule validates the corrected
-   transaction by hand and then every other pending transaction the rule
-   matches; the app reports how many.
+   "create rule" with an editable proposed pattern. Creating the rule validates
+   the corrected transaction by hand and then every other pending transaction
+   the rule matches; the app reports how many.
 
 Cross-cutting business rules:
 
@@ -457,8 +456,8 @@ Six Streamlit pages in the core:
    templates (and cost centers set as an account default) cannot be deleted
    until those references change, nor deactivated while an active rule or an
    active account's default assigns them; an unused default item can be
-   deleted and seeding does not re-create it. Accounts editing and detector thresholds remain to be
-   built.
+   deleted and seeding does not re-create it. Accounts editing and detector
+   thresholds remain to be built.
 
 ## Reports
 
@@ -564,11 +563,11 @@ thousands of rows. The mode is an alternative view of the Validate page.
   By default an owner rule is created from the same decision, with the
   normalized description as an editable ``contains`` pattern (it must stay part
   of the description) and an amount bound that keeps it on the group's side of
-  the books; it sets the category and its own cost center (chosen separately,
-  empty by default) but never a person. The group's rows are then validated by that rule, as any owner rule validates the rows it
+  the books; it sets category and cost center but never a person. The group's
+  rows are then validated by that rule, as any owner rule validates the rows it
   matches, so they follow later edits of the rule. When the group sets a person
-  or a cost center other than the rule's, its rows keep that choice: they are
-  validated by hand instead and the rule still applies to other and future rows, which
+  (a manual attribution that survives reclassification), its rows are validated
+  by hand instead and the rule still applies to other and future rows, which
   arrive without a person.
   The rule is applied through the existing rule path, so it also validates
   other pending rows it matches. Unchecking it validates the group's rows by

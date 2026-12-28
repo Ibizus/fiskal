@@ -80,15 +80,12 @@ Examples:
 - Rent you receive for a flat: *Flat A* + *Rental income*.
 
 An item still used by movements, rules, templates or account defaults cannot be
-deleted until those references change:
+deleted. Change movements in **Transactions** (imported ones validated by hand,
+and paired ones, are locked there), rules in **Settings** → **Rules** and
+templates in **Settings** → **Templates** (they can be edited, not removed).
+Account defaults cannot be changed in the app yet.
 
-- Movements: change them in **Transactions**. Imported movements validated by
-  hand or paired are locked there.
-- Rules: edit or delete them in **Settings** → **Rules**.
-- Templates: edit them in **Settings** → **Templates**; they cannot be removed.
-- Account defaults (cost centers only): they cannot be edited in the app yet.
-
-An item still assigned by an active rule or an active account's default cannot be
+An item assigned by an active rule or by an active account's default cannot be
 deactivated either.
 
 ## 5. Monthly routine
@@ -128,8 +125,7 @@ of the screen and disappears by itself; errors and warnings stay on the page.
 
 **Save time with a rule.** Tick **Create rule from this correction** and check
 the **Rule pattern** (a short text, like a shop name). Fiskal validates the
-other pending movements that contain it, and future imports too. **Rule cost
-center** starts empty: choose one only if the rule should always assign it.
+other pending movements that contain it, and future imports too.
 
 **Many at once.** Set **View** to **By concept (guided)**. Movements with the
 same description are grouped. Choose type, category and cost center, then press

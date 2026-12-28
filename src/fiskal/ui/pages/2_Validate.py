@@ -144,13 +144,6 @@ def _render_transaction(
             value=(txn.counterparty or txn.normalized_description).strip(),
             key=f"validate_{txn.id}_pattern",
         )
-        rule_cost_center = st.selectbox(
-            translate("validate.rule_cost_center"),
-            [None, *cost_centers],
-            help=translate("validate.rule_cost_center_help"),
-            format_func=cost_center_option_label,
-            key=f"validate_{txn.id}_rule_cost_center",
-        )
 
         # Confirming the proposal as shown and saving a correction are the same
         # action: the movement is validated with whatever the fields hold.
@@ -178,9 +171,6 @@ def _render_transaction(
                 cost_center_id=cost_center_id,
                 person_id=person_id,
                 pattern=pattern or None,
-                rule_cost_center_id=(
-                    rule_cost_center.id if rule_cost_center is not None else None
-                ),
             )
             flash("success", translate("validate.validated"))
             flash(

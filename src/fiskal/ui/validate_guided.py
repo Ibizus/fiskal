@@ -78,7 +78,6 @@ class _FormValues:
     person: Person | None
     create_rule: bool
     pattern: str
-    rule_cost_center: CostCenter | None
 
 
 def group_widget_key(key: GroupKey) -> str:
@@ -249,23 +248,11 @@ def _render_group_form(
             value=group.key.normalized_description,
             key=f"{base}_pattern",
         )
-        rule_cost_center = st.selectbox(
-            translate("validate.rule_cost_center"),
-            [None, *options.cost_centers],
-            help=translate("validate.rule_cost_center_help"),
-            format_func=cost_center_option_label,
-            key=f"{base}_rule_cost_center",
-        )
         _render_affected(
             session, group, held_ids, create_rule=create_rule, pattern=pattern
         )
         return _render_classification_form(
-            base,
-            group,
-            options,
-            create_rule=create_rule,
-            pattern=pattern,
-            rule_cost_center=rule_cost_center,
+            base, group, options, create_rule=create_rule, pattern=pattern
         )
 
 
@@ -276,7 +263,6 @@ def _render_classification_form(
     *,
     create_rule: bool,
     pattern: str,
-    rule_cost_center: CostCenter | None,
 ) -> _FormValues | None:
     chosen_type = st.selectbox(
         translate("validate.type"),
@@ -324,7 +310,6 @@ def _render_classification_form(
         person=chosen_person,
         create_rule=create_rule,
         pattern=pattern,
-        rule_cost_center=rule_cost_center,
     )
 
 
@@ -346,9 +331,6 @@ def _confirm(session: Session, group: TransactionGroup, values: _FormValues) -> 
             classification,
             create_rule=values.create_rule,
             rule_pattern=values.pattern,
-            rule_cost_center_id=(
-                values.rule_cost_center.id if values.rule_cost_center else None
-            ),
             expected_count=group.row_count,
         )
     except (GuidedError, RuleValidationError, ValidationError) as exc:

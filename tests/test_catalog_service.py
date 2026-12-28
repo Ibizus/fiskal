@@ -507,15 +507,14 @@ def test_cost_center_in_use_message_names_counts_and_places(
 
     message = raised.value.message("en")
     assert "0 movement(s), 1 rule(s), 0 template(s) and 0 account default(s)" in message
-    assert "imported ones validated by hand or paired are locked" in message
+    assert "except movements locked there" in message
     assert "Settings → Rules" in message
-    assert "they can be edited, not removed" in message
-    assert "Account defaults cannot be edited in the app yet" in message
+    assert "Account defaults cannot be changed in the app yet" in message
     assert "Import →" not in message
     spanish = raised.value.message("es")
     assert "1 regla(s)" in spanish
     assert "Ajustes → Reglas" in spanish
-    assert "aún no se puede editar en la aplicación" in spanish
+    assert "aún no se pueden cambiar en la aplicación" in spanish
     assert "Importar →" not in spanish
 
 
@@ -642,12 +641,11 @@ def test_category_in_use_message_names_counts_and_places(session: Session) -> No
 
     message = raised.value.message("en")
     assert "0 movement(s), 1 rule(s) and 0 template(s)" in message
-    assert "imported ones validated by hand or paired are locked" in message
-    assert "they can be edited, not removed" in message
+    assert "except movements locked there" in message
     assert "ccount" not in message
     spanish = raised.value.message("es")
     assert "1 regla(s)" in spanish
-    assert "se pueden editar, no eliminar" in spanish
+    assert "salvo los bloqueados allí" in spanish
 
 
 def test_delete_missing_items_raise(session: Session) -> None:

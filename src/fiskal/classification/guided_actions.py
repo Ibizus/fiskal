@@ -13,15 +13,13 @@ link, so the owner's decision stays stable under later reclassification. With
 a rule (the default) the rows are validated by that rule, as any owner rule
 validates the rows it matches: ``origin`` rule, ``rule_id`` and
 ``validated_by_rule`` set, so they follow later edits of the rule. The rule
-never carries a person: a person is a manual attribution. The rule's cost center
-is chosen separately from the group's. When the group sets a person, or a cost
-center other than the rule's, its rows are validated by hand (as without a rule)
-so that choice survives reclassification, and the rule is still created for the
-other and the future movements, which arrive without a person. The rule's
-pattern must match the group's description, so it covers every row of the
-group. The rule is then applied through the same path as any owner rule
-(``reclassify_pending``), so it also validates *other* pending movements that
-contain its pattern and
+never carries a person: a person is a manual attribution. When the group sets
+one, its rows are validated by hand (as without a rule) so the person survives
+reclassification, and the rule is still created for the other and the future
+movements, which arrive without a person. The rule's pattern must match the
+group's description, so it covers every row of the group. The rule is then
+applied through the same path as any owner rule (``reclassify_pending``), so it
+also validates *other* pending movements that contain its pattern and
 classifies the next imports.
 ``preview_group`` counts both sets without writing, so the owner sees the real
 number of affected movements before confirming. Either way the rows feed
@@ -107,12 +105,11 @@ class GroupOutcome:
     """Result of confirming a group.
 
     ``validated_count`` is the number of movements of the group that were
-    validated: by the rule when one was created with the group's cost center and
-    the group sets no person, by hand otherwise (the group's own person or cost
-    center is kept, and its rule only covers other and future movements).
-    ``rule`` is the rule created with the group, if any, and
-    ``rule_validated_count`` is how many pending movements outside the group that
-    rule validated automatically.
+    validated: by the rule when one was created and the group sets no person,
+    by hand otherwise (a group with a person keeps it as a manual attribution,
+    and its rule only covers other and future movements). ``rule`` is the rule
+    created with the group, if any, and ``rule_validated_count`` is how many
+    pending movements outside the group that rule validated automatically.
     """
 
     action: GuidedAction
@@ -191,7 +188,6 @@ def _group_rule_spec(
     key: GroupKey,
     classification: GroupClassification,
     pattern: str | None,
-    cost_center_id: UUID | None,
 ) -> RuleSpec:
     """Return the rule a group confirmation creates, see ``_group_rule_condition``."""
     condition = _group_rule_condition(key, pattern)
@@ -201,7 +197,7 @@ def _group_rule_spec(
         pattern=condition.pattern,
         transaction_type=classification.transaction_type,
         category_id=classification.category_id,
-        cost_center_id=cost_center_id,
+        cost_center_id=classification.cost_center_id,
         person_id=None,
         amount_min_minor=condition.amount_min_minor,
         amount_max_minor=condition.amount_max_minor,
@@ -276,7 +272,6 @@ def confirm_group(
     *,
     create_rule: bool = False,
     rule_pattern: str | None = None,
-    rule_cost_center_id: UUID | None = None,
     expected_count: int | None = None,
 ) -> GroupOutcome:
     """Validate every pending movement of a group with one classification.
@@ -288,10 +283,9 @@ def confirm_group(
     confirmation is refused instead of applying to a different set.
 
     With ``create_rule`` an owner rule is created from the decision, with
-    ``rule_pattern`` (default: the normalized description) as its pattern,
-    ``rule_cost_center_id`` as its cost center and no person; the group's rows
-    are validated by that rule unless the group sets a person or a cost center
-    other than the rule's, in which case they are validated by hand.
+    ``rule_pattern`` (default: the normalized description) as its pattern and
+    no person; the group's rows are validated by that rule unless the group
+    sets a person, in which case they are validated by hand.
     """
     ids = group_transaction_ids(session, key, held_transaction_ids(session))
     if not ids:
@@ -315,10 +309,7 @@ def confirm_group(
         rule = None
         if create_rule:
             rule = add_rule(
-                session,
-                _group_rule_spec(
-                    session, key, classification, rule_pattern, rule_cost_center_id
-                ),
+                session, _group_rule_spec(session, key, classification, rule_pattern)
             )
         action = GuidedAction(
             normalized_description=key.normalized_description,
@@ -328,11 +319,7 @@ def confirm_group(
         )
         session.add(action)
         session.flush()
-        rule_covers_group = (
-            classification.person_id is None
-            and classification.cost_center_id == rule_cost_center_id
-        )
-        validating_rule = rule if rule_covers_group else None
+        validating_rule = rule if classification.person_id is None else None
         action.row_count = validate_pending_in_bulk(
             session,
             ids,
