@@ -258,6 +258,7 @@
   "origin.template": "Template",
   "person.unattributed": "Unattributed",
   "recurring.acknowledge": "Got it",
+  "recurring.charge_dates": "Charge dates",
   "recurring.col_amount": "Last amount",
   "recurring.col_counterparty": "Counterparty",
   "recurring.col_interval": "Interval",

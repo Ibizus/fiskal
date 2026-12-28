@@ -168,7 +168,9 @@ own **Download … (CSV)** button that saves its table for a spreadsheet.
 Open **Recurring charges**.
 
 Fiskal **proposes** expenses that repeat (monthly, quarterly, yearly) with a
-similar amount. Each proposal shows the last charge and the last increase.
+similar amount. Each proposal shows the last charge and the last increase. Open
+**Charge dates** under a proposal to see the date of every charge (and its amount
+when the amounts differ), so you can find them in **Transactions**.
 
 - **Yes, recurring**: you agree it is a recurring charge. You get a notice if
   the price rises later (**Got it** clears it).

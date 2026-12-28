@@ -258,6 +258,7 @@
   "origin.template": "Plantilla",
   "person.unattributed": "Sin atribuir",
   "recurring.acknowledge": "Entendido",
+  "recurring.charge_dates": "Fechas de los cargos",
   "recurring.col_amount": "Último importe",
   "recurring.col_counterparty": "Contraparte",
   "recurring.col_interval": "Periodicidad",
