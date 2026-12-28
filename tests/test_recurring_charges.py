@@ -279,7 +279,7 @@ def test_decision_survives_new_movements(session: Session) -> None:
     )
     _charge(session, account, date(2024, 4, 5) + timedelta(days=1))
     [charge] = detect_recurring_charges(session)
-    assert charge.occurrence_count == FOUR
+    assert len(charge.occurrences) == FOUR
     assert charge.decision is Decision.CONFIRMED
 
 
@@ -352,7 +352,7 @@ def test_dated_descriptions_stay_one_entry(session: Session) -> None:
         )
     (charge,) = detect_recurring_charges(session)
     assert charge.entry_key == "cuota gimnasio"
-    assert charge.occurrence_count == FOUR
+    assert len(charge.occurrences) == FOUR
 
 
 def test_two_loans_decide_independently(session: Session) -> None:
@@ -398,6 +398,29 @@ def test_page_confirms_a_proposal(isolated_profile: Path) -> None:
     assert not app.exception
     with factory() as session:
         assert detect_recurring_charges(session)[0].decision is Decision.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    ("amounts", "expected"),
+    [
+        ([PRICE] * 3, "2024-01-05, 2024-02-05, 2024-03-05"),
+        (
+            [PRICE, PRICE, 1_050],
+            "- 2024-01-05: 10.00 EUR\n- 2024-02-05: 10.00 EUR\n- 2024-03-05: 10.50 EUR",
+        ),
+    ],
+)
+def test_page_lists_every_charge_date_of_a_proposal(
+    isolated_profile: Path, amounts: list[int], expected: str
+) -> None:
+    """A proposal lists all its dates, with amounts only when they differ."""
+    factory = build_session_factory(f"sqlite:///{isolated_profile / 'profile.db'}")
+    with factory() as session:
+        _plant(session, _account(session), amounts)
+    app = AppTest.from_file(str(PAGE)).run()
+    assert not app.exception
+    (dates,) = [e for e in app.expander if e.label == "Charge dates"]
+    assert [m.value for m in dates.markdown] == [expected]
 
 
 def test_page_runs_empty(isolated_profile: Path) -> None:

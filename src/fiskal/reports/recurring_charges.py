@@ -65,6 +65,7 @@ class Decision(StrEnum):
 class RecurringCharge:
     """One detected recurring charge, with the user's decision if any.
 
+    ``occurrences`` are its charges, oldest first.
     Amounts are positive integer minor units. ``last_increase_*`` are ``None``
     unless an older recurring charge of the same entry, at the same
     interval and a lower amount, ended before this one started.
@@ -74,8 +75,7 @@ class RecurringCharge:
     name: str
     currency_code: str
     interval: Interval
-    occurrence_count: int
-    first_date: date
+    occurrences: tuple[Occurrence, ...]
     last_date: date
     last_amount_minor: int
     last_increase_date: date | None
@@ -203,8 +203,7 @@ def detect_recurring_charges(session: Session) -> list[RecurringCharge]:
                 name=name,
                 currency_code=key[1],
                 interval=recurrence.interval,
-                occurrence_count=len(recurrence.occurrences),
-                first_date=recurrence.occurrences[0].day,
+                occurrences=recurrence.occurrences,
                 last_date=recurrence.last.day,
                 last_amount_minor=recurrence.last.amount_minor,
                 last_increase_date=increase.day if increase else None,

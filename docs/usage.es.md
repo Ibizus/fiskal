@@ -176,7 +176,9 @@ tabla para una hoja de cálculo.
 Abre **Cargos recurrentes**.
 
 Fiskal **propone** los gastos que se repiten (mensual, trimestral, anual) con un
-importe parecido. Cada propuesta muestra el último cargo y la última subida.
+importe parecido. Cada propuesta muestra el último cargo y la última subida. Abre
+**Fechas de los cargos** bajo una propuesta para ver la fecha de cada cargo (y su
+importe cuando no son iguales), y así encontrarlos en **Movimientos**.
 
 - **Sí, es recurrente**: confirmas que es un cargo recurrente. Si luego sube el
   precio, verás un aviso (**Entendido** lo quita).
