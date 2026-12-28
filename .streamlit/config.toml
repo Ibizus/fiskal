@@ -1,0 +1,4 @@
+[logger]
+# Turns off Streamlit's "install agent skills" promo in the terminal and the UI.
+# It also hides the start-up URL, so the docs give http://localhost:8501.
+hideWelcomeMessage = true

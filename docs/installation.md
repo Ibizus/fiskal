@@ -48,8 +48,8 @@ In the `fiskal` folder, run (same command on every system):
 uv run streamlit run src/fiskal/ui/launcher.py
 ```
 
-Your browser opens on Fiskal. If it does not, open the address the terminal
-prints, usually <http://localhost:8501>.
+Your browser opens on Fiskal. If it does not, open <http://localhost:8501>. The
+terminal does not print the address.
 
 To stop, press `Ctrl+C` in the terminal.
 
