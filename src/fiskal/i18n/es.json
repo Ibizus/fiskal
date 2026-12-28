@@ -309,7 +309,7 @@
   "reports.income.rental": "Alquiler",
   "reports.income.unattributed": "Sin atribuir",
   "reports.income_view": "Vista de ingresos",
-  "reports.intro": "Consulta tus totales por año, centro de coste e ingresos. Los filtros se aplican a los tres.",
+  "reports.intro": "Consulta tus totales por año, centro de coste e ingresos. Los filtros de cuenta, categoría y centro de coste se aplican a los tres.",
   "reports.no_cost_center": "Sin centro de coste",
   "reports.no_data": "Ningún movimiento coincide con este informe.",
   "reports.selected_cost_centers": "Centros de coste seleccionados",

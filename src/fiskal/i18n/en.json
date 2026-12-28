@@ -309,7 +309,7 @@
   "reports.income.rental": "Rental",
   "reports.income.unattributed": "Unattributed",
   "reports.income_view": "Income view",
-  "reports.intro": "See your totals by year, cost center and income. The filters apply to all three.",
+  "reports.intro": "See your totals by year, cost center and income. The account, category and cost center filters apply to all three.",
   "reports.no_cost_center": "No cost center",
   "reports.no_data": "No movements match this report.",
   "reports.selected_cost_centers": "Selected cost centers",
