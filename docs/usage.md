@@ -79,7 +79,9 @@ Examples:
 - Shared electricity bill: *Household* + *Utilities*.
 - Rent you receive for a flat: *Flat A* + *Rental income*.
 
-A used item can be deactivated, not deleted.
+An item still used by movements, rules, templates or account defaults cannot be
+deleted: change or remove those references first. An item still assigned by an
+active rule or an account default cannot be deactivated either.
 
 ## 5. Monthly routine
 

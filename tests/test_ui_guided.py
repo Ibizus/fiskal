@@ -167,12 +167,15 @@ def test_guided_confirm_with_rule_validates_the_group_and_creates_the_rule(
 
     app = _open_guided()
     assert app.text_input(key=f"{_shop_key()}_pattern").value == "shop"
+    assert app.selectbox(key=f"{_shop_key()}_cost_center").value is None
     _confirm_shop(app, isolated_profile, create_rule=True)
 
     assert _statuses(isolated_profile, "shop") == {TransactionStatus.VALIDATED.value}
     assert _statuses(isolated_profile, "gym") == {TransactionStatus.PENDING.value}
     (rule,) = _user_rules(isolated_profile)
     assert rule.pattern == "shop"
+    assert rule.cost_center_id is None
+    assert all(row.cost_center_id is None for row in _rows(isolated_profile, "shop"))
     assert [s.value for s in app.toast] == [
         "4 movements validated.",
         "Rule created. It also validated 0 other pending movements.",

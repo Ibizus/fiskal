@@ -48,9 +48,7 @@ from fiskal.ui.validate_common import (
     categories_for_type,
     category_option_label,
     cost_center_option_label,
-    none_first_index,
     person_option_label,
-    personal_cost_center_id,
 )
 
 GROUP_PAGE_SIZE = 10
@@ -283,10 +281,6 @@ def _render_classification_form(
         chosen_cost_center = st.selectbox(
             translate("validate.cost_center"),
             [None, *options.cost_centers],
-            index=none_first_index(
-                [item.id for item in options.cost_centers],
-                personal_cost_center_id(options.cost_centers),
-            ),
             format_func=cost_center_option_label,
             key=f"{base}_cost_center",
         )

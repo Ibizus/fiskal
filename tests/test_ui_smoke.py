@@ -355,10 +355,10 @@ def test_validate_offers_only_categories_that_fit_the_type(
     assert not expense_labels & set(options)
 
 
-def test_validate_defaults_to_personal_cost_center_without_banner(
+def test_validate_leaves_cost_center_empty_without_banner(
     isolated_profile: Path,
 ) -> None:
-    """Built-in cost centers hide the banner and Personal is preselected."""
+    """Built-in cost centers hide the banner and no cost center is preselected."""
     (txn_id,) = _seed_pending(isolated_profile, [-1000])
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
@@ -371,9 +371,34 @@ def test_validate_defaults_to_personal_cost_center_without_banner(
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     selected = app.selectbox(key=f"validate_{txn_id}_cost_center").value
-    assert selected is not None
-    assert selected.id == by_key["costcenter.personal"]
+    assert selected is None
     assert not any("cost center" in info.value for info in app.info)
+
+
+def test_validate_keeps_a_movement_cost_center_preselected(
+    isolated_profile: Path,
+) -> None:
+    """A movement that already has a cost center keeps showing it."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        household = next(
+            center
+            for center in list_cost_centers(session)
+            if center.name_key == "costcenter.household"
+        )
+        household_id = household.id
+        stored = session.get(Transaction, txn_id)
+        assert stored is not None
+        stored.cost_center_id = household_id
+        session.commit()
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    selected = app.selectbox(key=f"validate_{txn_id}_cost_center").value
+    assert selected is not None
+    assert selected.id == household_id
 
 
 def test_validate_banner_when_no_active_cost_center(isolated_profile: Path) -> None:
@@ -418,8 +443,10 @@ def test_validate_rule_uses_edited_pattern(isolated_profile: Path) -> None:
     assert not app.exception, f"App raised an exception: {app.exception}"
     new_rules = [r for r in _rules(isolated_profile) if r.id not in seeded_rule_ids]
     assert [rule.pattern for rule in new_rules] == ["custom pattern"]
+    assert [rule.cost_center_id for rule in new_rules] == [None]
     stored = _stored(isolated_profile, txn_id)
     assert stored.status == TransactionStatus.VALIDATED.value
+    assert stored.cost_center_id is None
 
 
 def test_validate_hides_rows_with_open_pair_proposal(isolated_profile: Path) -> None:
@@ -804,6 +831,51 @@ def test_settings_shows_help_for_cost_centers_and_categories(
     assert "what type of movement is it?" in category_help
     assert "docs/usage.md" in category_help
     assert "Cost centers and categories" in category_help
+
+
+def test_settings_delete_message_names_usage_and_places(
+    isolated_profile: Path,
+) -> None:
+    """A used cost center says what uses it, how many, and where to change it."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        personal = (
+            session.query(CostCenter).filter_by(name_key="costcenter.personal").one()
+        )
+        category = next(
+            category
+            for category in list_categories(session)
+            if category.kind == CategoryKind.EXPENSE.value
+        )
+        for pattern, active in (("synthetic", True), ("other", False)):
+            create_rule(
+                session,
+                RuleSpec(
+                    priority=0,
+                    mode="contains",
+                    pattern=pattern,
+                    transaction_type="expense",
+                    category_id=category.id,
+                    cost_center_id=personal.id,
+                    person_id=None,
+                    amount_min_minor=None,
+                    amount_max_minor=None,
+                    day_of_month_min=None,
+                    day_of_month_max=None,
+                    is_active=active,
+                ),
+            )
+
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    message = next(c.value for c in app.caption if "2 rule(s)" in c.value)
+    assert "0 movement(s) (Transactions)" in message
+    assert "2 rule(s) (Settings → Rules)" in message
+    assert "0 template(s) (Settings → Templates)" in message
+    assert "0 account(s) (Import → Accounts and holders)" in message
+    assert "can only be deactivated" not in message
 
 
 def test_settings_rejects_duplicate_cost_center(isolated_profile: Path) -> None:

@@ -40,7 +40,6 @@ from fiskal.ui.validate_common import (
     cost_center_option_label,
     none_first_index,
     person_option_label,
-    personal_cost_center_id,
 )
 from fiskal.ui.validate_guided import render_guided, render_progress
 
@@ -80,8 +79,6 @@ def _render_transaction(
         category_id = suggestion.preselected.category_id
         if cost_center_id is None:
             cost_center_id = suggestion.preselected.cost_center_id
-    if cost_center_id is None:
-        cost_center_id = personal_cost_center_id(cost_centers)
 
     caption = (
         f"{account_names.get(txn.account_id, '')} · "

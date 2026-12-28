@@ -8,9 +8,9 @@ deactivated instead of deleted, and deactivated items keep their label on the
 movements that already use them. Any item nothing references, default or
 owner-created, can be deleted (seeding installs each default key only once, so
 a deleted default item stays deleted); the domain refuses to delete a used one,
-so the reassign-then-delete rule does not depend on the interface. An item still used
-by an active rule cannot be deactivated until the rule is changed, so a rule
-never silently keeps assigning a hidden item.
+so the reassign-then-delete rule does not depend on the interface. An item still
+used by an active rule cannot be deactivated until the rule is changed, so a
+rule never silently keeps assigning a hidden item.
 """
 
 from __future__ import annotations
@@ -235,6 +235,39 @@ def set_cost_center_active(
     return cost_center
 
 
+@dataclass(frozen=True)
+class CatalogUsage:
+    """Records that reference a catalog item and block its deletion.
+
+    Kept per kind so the interface can say what still uses the item and where
+    to change those references. Accounts only apply to cost centers; their
+    count stays zero for categories.
+    """
+
+    movements: int = 0
+    rules: int = 0
+    templates: int = 0
+    accounts: int = 0
+
+    @property
+    def total(self) -> int:
+        """Return the total number of records referencing the item."""
+        return self.movements + self.rules + self.templates + self.accounts
+
+    def __bool__(self) -> bool:
+        """Return whether any record references the item."""
+        return self.total > 0
+
+    def params(self) -> dict[str, int]:
+        """Return the format values for the usage messages."""
+        return {
+            "movements": self.movements,
+            "rules": self.rules,
+            "templates": self.templates,
+            "accounts": self.accounts,
+        }
+
+
 def _references(session: Session, model: Any, column: str, item_id: UUID) -> int:
     return _count(
         session,
@@ -244,31 +277,35 @@ def _references(session: Session, model: Any, column: str, item_id: UUID) -> int
     )
 
 
-def cost_center_usage(session: Session, cost_center_id: UUID) -> int:
-    """Count the records that reference a cost center and block its deletion."""
-    return (
-        _references(session, Transaction, "cost_center_id", cost_center_id)
-        + _references(session, Rule, "cost_center_id", cost_center_id)
-        + _references(session, RecurringTemplate, "cost_center_id", cost_center_id)
-        + _references(session, Account, "default_cost_center_id", cost_center_id)
+def cost_center_usage(session: Session, cost_center_id: UUID) -> CatalogUsage:
+    """Count the records that reference a cost center, broken down by kind."""
+    return CatalogUsage(
+        movements=_references(session, Transaction, "cost_center_id", cost_center_id),
+        rules=_references(session, Rule, "cost_center_id", cost_center_id),
+        templates=_references(
+            session, RecurringTemplate, "cost_center_id", cost_center_id
+        ),
+        accounts=_references(
+            session, Account, "default_cost_center_id", cost_center_id
+        ),
     )
 
 
-def category_usage(session: Session, category_id: UUID) -> int:
-    """Count the records that reference a category and block its deletion."""
-    return (
-        _references(session, Transaction, "category_id", category_id)
-        + _references(session, Rule, "category_id", category_id)
-        + _references(session, RecurringTemplate, "category_id", category_id)
+def category_usage(session: Session, category_id: UUID) -> CatalogUsage:
+    """Count the records that reference a category, broken down by kind."""
+    return CatalogUsage(
+        movements=_references(session, Transaction, "category_id", category_id),
+        rules=_references(session, Rule, "category_id", category_id),
+        templates=_references(session, RecurringTemplate, "category_id", category_id),
     )
 
 
 def delete_cost_center(session: Session, cost_center_id: UUID) -> None:
-    """Delete a cost center nothing references; a used one can only be deactivated."""
+    """Delete a cost center nothing references; a used one is refused."""
     cost_center = _get_cost_center(session, cost_center_id)
-    used = cost_center_usage(session, cost_center_id)
-    if used:
-        raise CatalogError("settings.error.cost_center_in_use", count=used)
+    usage = cost_center_usage(session, cost_center_id)
+    if usage:
+        raise CatalogError("settings.error.cost_center_in_use", **usage.params())
     session.delete(cost_center)
     session.commit()
 
@@ -374,11 +411,11 @@ def update_category(
 
 
 def delete_category(session: Session, category_id: UUID) -> None:
-    """Delete a category nothing references; a used one can only be deactivated."""
+    """Delete a category nothing references; a used one is refused."""
     category = _get_category(session, category_id)
-    used = category_usage(session, category_id)
-    if used:
-        raise CatalogError("settings.error.category_in_use", count=used)
+    usage = category_usage(session, category_id)
+    if usage:
+        raise CatalogError("settings.error.category_in_use", **usage.params())
     session.delete(category)
     session.commit()
 

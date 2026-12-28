@@ -82,7 +82,10 @@ Ejemplos:
 - Factura de luz compartida: *Hogar* + *Servicios*.
 - Alquiler que cobras de un piso: *Piso A* + *Ingresos por alquiler*.
 
-Un elemento ya usado se puede desactivar, no eliminar.
+Un elemento que siguen usando movimientos, reglas, plantillas o valores por
+defecto de cuentas no se puede eliminar: cambia o elimina antes esas
+referencias. Tampoco se puede desactivar mientras una regla activa o el valor
+por defecto de una cuenta lo sigan usando.
 
 ## 5. Rutina mensual
 
