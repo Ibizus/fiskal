@@ -40,7 +40,9 @@ cortos.
    uv run streamlit run src/fiskal/ui/launcher.py
    ```
 
-3. El navegador abre Fiskal. Si no, abre `http://localhost:8501`.
+3. El navegador abre Fiskal. Si no, abre tú la dirección:
+   normalmente `http://localhost:8501`. Si ese puerto está ocupado, Streamlit
+   usa el siguiente libre (8502 en adelante) y también abre el navegador.
 
 Deja la terminal abierta mientras trabajas. Para parar, pulsa `Ctrl+C` en ella.
 
@@ -276,7 +278,7 @@ traducen.
 | Problema | Qué hacer |
 |---|---|
 | `uv: command not found` | Instala uv: [instalación](installation.es.md). |
-| El navegador no muestra nada | Abre `http://localhost:8501`. |
+| El navegador no muestra nada | Abre `http://localhost:8501`. Si ese puerto estaba ocupado al arrancar Fiskal, prueba con `8502` en adelante. Si cerraste la pestaña y no la encuentras, pulsa `Ctrl+C` en la terminal y arranca Fiskal otra vez. |
 | Subida rechazada o error al importar | Usa el archivo original de Openbank. No lo vuelvas a guardar. |
 | «añade movimientos a los meses cerrados» | **Cierre de mes** → **Reabrir mes**, importa y vuelve a cerrar. |
 | «Crea una cuenta arriba…» | Crea primero una cuenta (sección 3). |
