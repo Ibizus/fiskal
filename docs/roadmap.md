@@ -15,7 +15,8 @@ keep transactions, and report by category and cost center.
 3. Synthetic statement generator: produce test fixtures from a structural
    description of the bank format, never from a real bank file.
 4. Openbank importer: HTML-table `.xls` parser, idempotency, balance
-   continuity, card-number masking, normalization, duplicate detection.
+   continuity, card-number masking, normalization, duplicate detection. A
+   second adapter, the Revolut CSV importer, is done.
 5. Internal transfer pairing: propose and confirm counterpart transactions
    between the user's own accounts, so merged views do not double count
    transfers.

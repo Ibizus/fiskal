@@ -292,7 +292,8 @@ After reading any file the importer reports:
 - total line count,
 - how many rows are new and how many were already loaded,
 - how many of the new rows have a proposed internal-transfer counterpart in
-  another account, and
+  another account,
+- how many rows were skipped as unsupported, and why, and
 - a balance-continuity warning when the check fails.
 
 An alert is raised when the file adds no new transaction, which catches wrong
@@ -417,12 +418,12 @@ Account is a first-class entity from day one: every import and transaction
 belongs to an account, and balance continuity is checked per account. The
 default view of Overview, Reports, Transactions and Validate merges all accounts
 of the profile, with a filter to show one or several accounts. Every import
-names its account; the importer proposes it from the account code in the
-statement header, storing only the last four digits as a hint and never the
-full number, and the user confirms. Automatic pairing of both sides of an
-internal transfer between the user's own accounts is part of the core,
-scheduled right after the importer, so merged views do not double count
-transfers.
+names its account. When the statement carries an account code, the importer
+proposes the account from it, storing only the last four digits as a hint and
+never the full number, and the user confirms; otherwise the user picks it.
+Automatic pairing of both sides of an internal transfer between the user's own
+accounts is part of the core, scheduled right after the importer, so merged
+views do not double count transfers.
 
 A cash account (``is_cash``) has no bank import. It exists for manual entries
 and recurring templates, and it is excluded from balances and balance
@@ -459,8 +460,8 @@ Transactions filters cover the need.
 
 Six Streamlit pages in the core:
 
-1. **Import**: select or confirm the account proposed from the statement
-   header; upload files; summary of rows read, new, duplicated, date range,
+1. **Import**: select or confirm the account; choose the bank; upload files;
+   summary of rows read, new, duplicated, date range, skipped rows,
    balance-continuity warning and queue size.
 2. **Validate**: pending queue with preselected suggestion; default view merges
    all accounts, with a filter for one or several accounts; inline editing of
