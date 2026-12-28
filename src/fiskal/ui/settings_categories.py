@@ -151,8 +151,12 @@ def _create_form(session: Session) -> None:
 
 
 def _render_delete(session: Session, category: Category, key: str) -> bool:
-    used = category_usage(session, category.id)
-    reason = translate("settings.delete_in_use").format(count=used) if used else None
+    usage = category_usage(session, category.id)
+    reason = (
+        translate("settings.error.category_in_use").format(**usage.params())
+        if usage
+        else None
+    )
     try:
         return render_delete(
             key,

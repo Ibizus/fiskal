@@ -461,10 +461,11 @@ Six Streamlit pages in the core:
    defaults to English when unset. User-created items store a plain
    `custom_name`; default items keep a translation key and an optional
    `custom_name` that wins when present. Items in use by movements, rules or
-   templates (and cost centers set as an account default) are never deleted,
-   only deactivated; an unused default item can be deleted and seeding does
-   not re-create it. Accounts editing and detector thresholds remain to be
-   built.
+   templates (and cost centers set as an account default) cannot be deleted
+   until those references change, nor deactivated while an active rule or an
+   active account's default assigns them; an unused default item can be
+   deleted and seeding does not re-create it. Accounts editing and detector
+   thresholds remain to be built.
 
 ## Reports
 

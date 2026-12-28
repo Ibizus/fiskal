@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from fiskal.classification import (
     CatalogError,
+    CatalogUsage,
     CategorySpec,
     create_category,
     create_cost_center,
@@ -28,6 +30,7 @@ from fiskal.classification.catalog_service import category_usage, cost_center_us
 from fiskal.db.models import Category, CostCenter
 from fiskal.domain.enums import CategoryKind, ProrationAnchor
 from fiskal.domain.seed import DEFAULT_CATEGORIES, DEFAULT_COST_CENTERS
+from fiskal.entries import RecurringTemplateSpec, create_template
 from fiskal.i18n import translate
 from fiskal.ui.labels import (
     category_label,
@@ -457,6 +460,64 @@ def test_used_cost_center_cannot_be_deleted(session: Session, user: str) -> None
     assert session.get(CostCenter, center.id) is not None
 
 
+def test_cost_center_usage_counts_each_kind(session: Session) -> None:
+    """The usage breakdown counts movements, rules, templates and accounts."""
+    center = create_cost_center(session, "Flat A")
+    account = _account(session, default_cc=center)
+    category = _category(session)
+    _transaction(session, account=account, category=category, cost_center=center)
+    _rule(session, category=category, cost_center=center)
+    _rule(
+        session,
+        pattern="other",
+        category=category,
+        cost_center=center,
+        is_active=False,
+    )
+    create_template(
+        session,
+        RecurringTemplateSpec(
+            account_id=account.id,
+            description="Flat A rent",
+            amount_minor=-1000,
+            transaction_type="expense",
+            category_id=category.id,
+            cost_center_id=center.id,
+            day_of_month=1,
+            start_month=date(2024, 1, 1),
+            end_month=None,
+        ),
+    )
+
+    usage = cost_center_usage(session, center.id)
+
+    assert usage == CatalogUsage(movements=1, rules=2, templates=1, accounts=1)
+    assert usage
+
+
+def test_cost_center_in_use_message_names_counts_and_places(
+    session: Session,
+) -> None:
+    """The refusal says what still uses the cost center and where to change it."""
+    center = create_cost_center(session, "Flat A")
+    _rule(session, category=_category(session), cost_center=center)
+
+    with pytest.raises(CatalogError) as raised:
+        delete_cost_center(session, center.id)
+
+    message = raised.value.message("en")
+    assert "0 movement(s), 1 rule(s), 0 template(s) and 0 account default(s)" in message
+    assert "except movements locked there" in message
+    assert "Settings → Rules" in message
+    assert "Account defaults cannot be changed in the app yet" in message
+    assert "Import →" not in message
+    spanish = raised.value.message("es")
+    assert "1 regla(s)" in spanish
+    assert "Ajustes → Reglas" in spanish
+    assert "aún no se pueden cambiar en la aplicación" in spanish
+    assert "Importar →" not in spanish
+
+
 def test_cost_center_deletable_after_reassigning_movements(session: Session) -> None:
     """Once the movements point elsewhere, the item is unused and can go."""
     old = create_cost_center(session, "Flat A")
@@ -510,10 +571,10 @@ def test_used_seed_items_cannot_be_deleted(session: Session) -> None:
 def _unused_seed(
     session: Session,
     model: type[Category] | type[CostCenter],
-    usage: Callable[[Session, UUID], int],
+    usage: Callable[[Session, UUID], CatalogUsage],
 ) -> Any:
     items = session.query(model).filter(model.name_key.is_not(None)).all()
-    return next(item for item in items if usage(session, item.id) == 0)
+    return next(item for item in items if not usage(session, item.id))
 
 
 def test_unused_owner_category_can_be_deleted(session: Session) -> None:
@@ -540,6 +601,51 @@ def test_used_category_cannot_be_deleted(session: Session, user: str) -> None:
 
     assert raised.value.key == "settings.error.category_in_use"
     assert session.get(Category, category.id) is not None
+
+
+def test_category_usage_counts_each_kind(session: Session) -> None:
+    """The usage breakdown counts movements, rules and templates, not accounts."""
+    category = create_category(session, _spec(name="Pets"))
+    account = _account(session)
+    _transaction(session, account=account, category=category)
+    _rule(session, category=category)
+    _rule(session, pattern="other", category=category, is_active=False)
+    create_template(
+        session,
+        RecurringTemplateSpec(
+            account_id=account.id,
+            description="Pet insurance",
+            amount_minor=-1000,
+            transaction_type="expense",
+            category_id=category.id,
+            cost_center_id=None,
+            day_of_month=1,
+            start_month=date(2024, 1, 1),
+            end_month=None,
+        ),
+    )
+
+    usage = category_usage(session, category.id)
+
+    assert usage == CatalogUsage(movements=1, rules=2, templates=1, accounts=0)
+    assert usage
+
+
+def test_category_in_use_message_names_counts_and_places(session: Session) -> None:
+    """The refusal says what still uses the category and where to change it."""
+    category = create_category(session, _spec(name="Pets"))
+    _rule(session, category=category)
+
+    with pytest.raises(CatalogError) as raised:
+        delete_category(session, category.id)
+
+    message = raised.value.message("en")
+    assert "0 movement(s), 1 rule(s) and 0 template(s)" in message
+    assert "except movements locked there" in message
+    assert "ccount" not in message
+    spanish = raised.value.message("es")
+    assert "1 regla(s)" in spanish
+    assert "salvo los bloqueados allí" in spanish
 
 
 def test_delete_missing_items_raise(session: Session) -> None:

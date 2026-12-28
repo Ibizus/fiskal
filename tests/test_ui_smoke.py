@@ -445,6 +445,15 @@ def test_validate_rule_uses_edited_pattern(isolated_profile: Path) -> None:
     assert [rule.pattern for rule in new_rules] == ["custom pattern"]
     stored = _stored(isolated_profile, txn_id)
     assert stored.status == TransactionStatus.VALIDATED.value
+    with build_session_factory(_profile_url(isolated_profile))() as session:
+        personal_id = next(
+            center.id
+            for center in list_cost_centers(session)
+            if center.name_key == "costcenter.personal"
+        )
+    assert stored.cost_center_id == personal_id
+    assert new_rules[0].cost_center_id == personal_id
+    assert new_rules[0].category_id == stored.category_id
 
 
 def test_validate_hides_rows_with_open_pair_proposal(isolated_profile: Path) -> None:
@@ -829,6 +838,50 @@ def test_settings_shows_help_for_cost_centers_and_categories(
     assert "what type of movement is it?" in category_help
     assert "docs/usage.md" in category_help
     assert "Cost centers and categories" in category_help
+
+
+def test_settings_delete_message_names_usage_and_places(
+    isolated_profile: Path,
+) -> None:
+    """A used cost center says what uses it, how many, and where to change it."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        personal = (
+            session.query(CostCenter).filter_by(name_key="costcenter.personal").one()
+        )
+        category = next(
+            category
+            for category in list_categories(session)
+            if category.kind == CategoryKind.EXPENSE.value
+        )
+        for pattern, active in (("synthetic", True), ("other", False)):
+            create_rule(
+                session,
+                RuleSpec(
+                    priority=0,
+                    mode="contains",
+                    pattern=pattern,
+                    transaction_type="expense",
+                    category_id=category.id,
+                    cost_center_id=personal.id,
+                    person_id=None,
+                    amount_min_minor=None,
+                    amount_max_minor=None,
+                    day_of_month_min=None,
+                    day_of_month_max=None,
+                    is_active=active,
+                ),
+            )
+
+    app = AppTest.from_file(str(SETTINGS_PAGE)).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    message = next(c.value for c in app.caption if "2 rule(s)" in c.value)
+    assert "0 movement(s), 2 rule(s), 0 template(s) and 0 account default(s)" in message
+    assert "Settings → Rules" in message
+    assert "Account defaults cannot be changed in the app yet" in message
+    assert "Import →" not in message
 
 
 def test_settings_rejects_duplicate_cost_center(isolated_profile: Path) -> None:

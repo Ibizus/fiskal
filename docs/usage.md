@@ -80,7 +80,14 @@ Examples:
 - Shared electricity bill: *Household* + *Utilities*.
 - Rent you receive for a flat: *Flat A* + *Rental income*.
 
-A used item can be deactivated, not deleted.
+An item still used by movements, rules, templates or account defaults cannot be
+deleted. Change movements in **Transactions** (imported ones validated by hand,
+and paired ones, are locked there), rules in **Settings** → **Rules** and
+templates in **Settings** → **Templates** (they can be edited, not removed).
+Account defaults cannot be changed in the app yet.
+
+An item assigned by an active rule or by an active account's default cannot be
+deactivated either.
 
 ## 5. Monthly routine
 

@@ -7,6 +7,7 @@ personal patterns belong in a local profile directory outside this repository.
 
 from fiskal.classification.catalog_service import (
     CatalogError,
+    CatalogUsage,
     CategorySpec,
     category_usage,
     cost_center_usage,
@@ -95,6 +96,7 @@ from fiskal.classification.validation_service import (
 __all__ = [
     "WIDE_SPREAD_FACTOR",
     "CatalogError",
+    "CatalogUsage",
     "CategorySpec",
     "ClassificationProgress",
     "ClassificationResult",
