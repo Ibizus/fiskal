@@ -11,6 +11,7 @@ from fiskal.importers import (
     ImportRevertError,
     OpenbankImporter,
     RevertImpact,
+    RevolutImporter,
     import_statement,
     preview_revert,
     revert_import,
@@ -34,7 +35,16 @@ from fiskal.ui.language import apply_profile_language
 from fiskal.ui.messages import error_text, flash, show_flashes
 from fiskal.ui.session import open_session
 
-_ALLOWED_TYPES = ["xls", "html", "htm"]
+_ALLOWED_TYPES = ["xls", "html", "htm", "csv"]
+
+_BANK_IMPORTERS = {
+    "openbank": OpenbankImporter,
+    "revolut": RevolutImporter,
+}
+
+
+def _bank_label(bank: str) -> str:
+    return translate(f"import.bank.{bank}")
 
 
 def _account_label(account: object) -> str:
@@ -165,6 +175,13 @@ def _render_import(session: Session) -> None:
         format_func=_account_label,
         key="import_account",
     )
+    banks = sorted(_BANK_IMPORTERS)
+    bank = st.selectbox(
+        translate("import.bank"),
+        banks,
+        format_func=_bank_label,
+        key="import_bank",
+    )
     uploaded = st.file_uploader(
         translate("import.upload"),
         type=_ALLOWED_TYPES,
@@ -174,7 +191,7 @@ def _render_import(session: Session) -> None:
         try:
             result = import_statement(
                 session,
-                OpenbankImporter(),
+                _BANK_IMPORTERS[bank](),
                 account,
                 uploaded.name,
                 uploaded.getvalue(),

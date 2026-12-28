@@ -35,7 +35,7 @@ Principles:
 
 The v1 core is limited to:
 
-- importing downloaded bank statements (first supported format: Openbank),
+- importing downloaded bank statements (supported formats: Openbank and Revolut),
 - classifying transactions with deterministic rules and history,
 - reviewing them in a validation queue,
 - maintaining transactions, manual entries and recurring templates, and
@@ -200,7 +200,7 @@ local profile. All display text is a translation key.
 Every importer is idempotent: loading the same file, or overlapping periods,
 duplicates nothing.
 
-### Bank statement (first implementation: Openbank)
+### Bank statement (Openbank)
 
 The Openbank export is an HTML table saved with an `.xls` extension, encoded in
 `iso-8859-1`, with ten physical columns of which five are always-empty spacer
@@ -244,6 +244,41 @@ detected by content, not hard-coded.
   difference as structured fields (the stored and the incoming description,
   both already masked); nothing is created or modified, and neither text is
   written to logs or error messages.
+
+### Bank statement (Revolut)
+
+The Revolut statement is the CSV that Revolut's website produces when "Excel"
+is chosen for a period: UTF-8 without a byte-order mark, comma separated, dot
+decimal, with a Spanish header row (`Tipo`, `Producto`, `Fecha de inicio`,
+`Fecha de finalización`, `Descripción`, `Importe`, `Comisión`, `Divisa`,
+`State`, `Saldo`).
+
+- Parsing: decode as UTF-8 and parse with the standard library's `csv` module;
+  an unrecognized header (for example an English export) is rejected, never
+  misparsed.
+- Dates: `YYYY-MM-DD HH:MM:SS`. Rows are not sorted by date; the running
+  balance is consistent only when rows are ordered by the end date, so the end
+  date (`Fecha de finalización`) is the booking date and becomes
+  `operation_date`. The start date (`Fecha de inicio`) is kept as `value_date`.
+- Amounts: signed dot-decimal text (`-45.60`), parsed to integer minor units.
+  `Comisión` is an extra cost folded into the row's amount
+  (`amount = importe - comisión`), so the movement keeps a single cash-effective
+  amount and the running balance keeps chaining.
+- Ordering: the file order is arbitrary; rows are emitted in booking date order,
+  newest first.
+- Account selection: the statement has no account identifier, so the account
+  hint is `None` and the user picks the account. Identity uses the same fields
+  as Openbank (operation date, value date, masked description, amount, balance)
+  plus the in-file occurrence counter, which is order-independent.
+- Movement kinds: `Pago con tarjeta` and `Cajero` are expenses, `Transferir`
+  keeps its sign, `Recargas` stays a positive inflow so the internal-transfer
+  pairing proposes it against the card charge in the other account, and
+  `Reembolso de tarjeta` is marked `refund` so it nets against its category.
+  An unknown `Tipo` is reported and the row is skipped, never guessed.
+- Unobserved values: a row whose `Divisa` is not `EUR` rejects the file (accounts
+  are single-currency); a row whose `State` is not `COMPLETADO` or whose
+  `Producto` is not `Actual` is skipped and reported rather than imported
+  silently.
 
 ### Import summary
 
@@ -615,6 +650,9 @@ Data never leaves the user's machine in v1.
 
 - [ ] A real Openbank file imports correctly, with correct dates, amounts and
       balances.
+- [ ] A real Revolut CSV (Excel export) imports correctly, with correct dates,
+      amounts, fees and movement kinds, and top-ups feed internal-transfer
+      pairing.
 - [ ] Re-importing the same or an overlapping file creates zero duplicates; a
       differing description only warns.
 - [ ] The import summary reports first and last date, total lines, new and

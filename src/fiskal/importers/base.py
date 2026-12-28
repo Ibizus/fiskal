@@ -17,6 +17,7 @@ from datetime import date
 from typing import ClassVar, Final
 from uuid import UUID
 
+from fiskal.domain.enums import TransactionType
 from fiskal.domain.errors import KeyedError
 from fiskal.domain.transfer_pairing import PairProposal
 
@@ -39,14 +40,23 @@ class ImportedTransaction:
     balance_minor: int
     identity_key: str
     truncated: bool
+    # Optional movement kind a bank importer already knows from its format
+    # (for example a card refund). When unset the import service derives the
+    # type from the amount sign, which is the default for Openbank.
+    transaction_type: TransactionType | None = None
 
 
 @dataclass(frozen=True)
 class ParsedStatement:
-    """The result of parsing one bank file, before any persistence."""
+    """The result of parsing one bank file, before any persistence.
+
+    ``warnings`` carries row-level notices a parser decided to surface (for
+    example rows that were skipped as unsupported) without failing the file.
+    """
 
     account_hint: str | None
     transactions: tuple[ImportedTransaction, ...]
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -82,9 +82,13 @@ def _to_transaction(
         balance_minor=txn.balance_minor,
         currency_code=account.currency_code,
         transaction_type=(
-            TransactionType.INCOME.value
-            if txn.amount_minor >= 0
-            else TransactionType.EXPENSE.value
+            txn.transaction_type.value
+            if txn.transaction_type is not None
+            else (
+                TransactionType.INCOME.value
+                if txn.amount_minor >= 0
+                else TransactionType.EXPENSE.value
+            )
         ),
         origin=_ORIGIN_PLACEHOLDER,
         status=TransactionStatus.PENDING.value,
@@ -134,7 +138,7 @@ def import_statement(
 
     new_transactions: list[ImportedTransaction] = []
     duplicate_count = 0
-    warnings: list[str] = []
+    warnings: list[str] = list(parsed.warnings)
     near_duplicates: list[NearDuplicate] = []
 
     for txn in transactions:
