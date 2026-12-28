@@ -17,3 +17,8 @@ new rules or by explicit bulk actions with a preview.
   fields.
 - Bulk reclassification of validated history must show a preview before it runs.
 - Reopening a closed month is a logged event.
+
+## Amendment (2026-12-28)
+
+A single validated movement can also be reclassified by hand after an explicit
+warning and confirmation.
