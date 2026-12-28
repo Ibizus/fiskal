@@ -481,7 +481,6 @@
   "transactions.status": "Estado",
   "transactions.total_balance": "Balance",
   "transactions.total_expenses": "Gastos",
-  "transactions.total_expenses_net": "Gastos (netos de reembolsos)",
   "transactions.total_income": "Ingresos",
   "transactions.total_movements": "Movimientos",
   "transactions.total_refunds": "Reembolsos",

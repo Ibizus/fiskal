@@ -583,13 +583,8 @@ def _render_totals(
         translate("transactions.total_refunds"),
         format_minor(totals.refund_minor, currency_code),
     )
-    expense_label = (
-        "transactions.total_expenses_net"
-        if totals.has_refunds
-        else "transactions.total_expenses"
-    )
     bottom[0].metric(
-        translate(expense_label),
+        translate("transactions.total_expenses"),
         format_minor(totals.expense_minor, currency_code),
     )
     bottom[1].metric(

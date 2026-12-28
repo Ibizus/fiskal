@@ -326,15 +326,15 @@ def test_transaction_totals_matches_income_and_expense_semantics(
 
     assert totals.count == len(created)
     assert totals.income_minor == salary
-    assert totals.expense_minor == groceries + coffee + refund
+    assert totals.expense_minor == groceries + coffee
     assert totals.refund_minor == refund
-    assert totals.refund_count == 1
-    assert totals.has_refunds
     assert totals.balance_minor == salary + groceries + coffee + refund
 
 
-def test_transaction_totals_refund_filter_reports_raw_net(session: Session) -> None:
-    """A refund-only filter keeps the raw signed net in expenses and balance."""
+def test_transaction_totals_refund_filter_has_zero_expenses(
+    session: Session,
+) -> None:
+    """A refund-only filter reports refunds and balance but no expenses."""
     account = _account(session)
     refund = 1_607_46
     _transaction(
@@ -353,16 +353,14 @@ def test_transaction_totals_refund_filter_reports_raw_net(session: Session) -> N
     assert totals.count == 1
     assert totals.income_minor == 0
     assert totals.refund_minor == refund
-    assert totals.refund_count == 1
-    assert totals.has_refunds
-    assert totals.expense_minor == refund
+    assert totals.expense_minor == 0
     assert totals.balance_minor == refund
 
 
 def test_transaction_totals_without_refunds_have_zero_refund_total(
     session: Session,
 ) -> None:
-    """Without refunds the separate refund total is zero and absent."""
+    """Without refunds the separate refund total is zero."""
     account = _account(session)
     expense = -1_000
     _transaction(session, account=account, amount_minor=expense)
@@ -370,8 +368,6 @@ def test_transaction_totals_without_refunds_have_zero_refund_total(
     totals = transaction_totals(session)
 
     assert totals.refund_minor == 0
-    assert totals.refund_count == 0
-    assert not totals.has_refunds
     assert totals.expense_minor == expense
     assert totals.balance_minor == expense
 

@@ -481,7 +481,6 @@
   "transactions.status": "Status",
   "transactions.total_balance": "Balance",
   "transactions.total_expenses": "Expenses",
-  "transactions.total_expenses_net": "Expenses (net of refunds)",
   "transactions.total_income": "Income",
   "transactions.total_movements": "Movements",
   "transactions.total_refunds": "Refunds",

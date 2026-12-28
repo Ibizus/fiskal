@@ -1168,7 +1168,7 @@ def test_transactions_active_filter_count_skips_empty_custom_range(
 
 
 def test_transactions_page_shows_totals(isolated_profile: Path) -> None:
-    """Without refunds the page shows zero refunds and plain Expenses."""
+    """Without refunds the page shows a zero refunds total."""
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         seed_neutral_data(session)
@@ -1190,10 +1190,10 @@ def test_transactions_page_shows_totals(isolated_profile: Path) -> None:
     }
 
 
-def test_transactions_page_totals_with_refunds_label_expenses_as_net(
+def test_transactions_page_totals_show_refunds_apart_from_gross_expenses(
     isolated_profile: Path,
 ) -> None:
-    """With refunds the totals row adds Refunds and labels Expenses as net."""
+    """Refunds have their own total and do not reduce Expenses."""
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         seed_neutral_data(session)
@@ -1215,7 +1215,7 @@ def test_transactions_page_totals_with_refunds_label_expenses_as_net(
         "Movements": "2",
         "Income": "0.00 EUR",
         "Refunds": "20.00 EUR",
-        "Expenses (net of refunds)": "-80.00 EUR",
+        "Expenses": "-100.00 EUR",
         "Balance": "-80.00 EUR",
     }
 

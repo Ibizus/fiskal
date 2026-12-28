@@ -430,10 +430,11 @@ Six Streamlit pages in the core:
    at once (OR inside one filter, AND across filters), and an operation-date
    range with this-month, last-month, this-year and last-year shortcuts.
    Totals for the whole filtered result — number of movements, income,
-   refunds, expenses and balance — are shown above the table. Expenses are net
-   of refunds and carry a label saying so when the filtered set contains
-   refunds. These totals show the filtered movements as they are, including
-   cash-account expenses.
+   refunds, expenses and balance — are shown above the table. Expenses are
+   gross here (expense movements only, not reduced by refunds), so income,
+   refunds and expenses add up to the balance; reports still net refunds
+   against expenses. These totals show the filtered movements as they are,
+   including cash-account expenses.
    Unclassified movements match only while the category and cost center
    filters are empty. Full editing and deletion apply only to manual and
    template-generated rows; imported bank data stays immutable (ADR 0007).
