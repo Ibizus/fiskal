@@ -42,13 +42,23 @@ def _last_increase(charge: RecurringCharge) -> str:
     )
 
 
+def _charge_dates(charge: RecurringCharge) -> str:
+    """List every charge date, with each amount only when the amounts differ."""
+    if len({o.amount_minor for o in charge.occurrences}) == 1:
+        return ", ".join(f"{o.day:%Y-%m-%d}" for o in charge.occurrences)
+    return "\n".join(
+        f"- {o.day:%Y-%m-%d}: {format_minor(o.amount_minor, charge.currency_code)}"
+        for o in charge.occurrences
+    )
+
+
 def _row(charge: RecurringCharge) -> dict[str, str]:
     return {
         translate("recurring.col_counterparty"): charge.name,
         translate("recurring.col_interval"): translate(
             f"recurring.interval.{charge.interval.value}"
         ),
-        translate("recurring.col_occurrences"): str(charge.occurrence_count),
+        translate("recurring.col_occurrences"): str(len(charge.occurrences)),
         translate("recurring.col_last_date"): f"{charge.last_date:%Y-%m-%d}",
         translate("recurring.col_amount"): format_minor(
             charge.last_amount_minor, charge.currency_code
@@ -69,6 +79,7 @@ def _render_group(
     charges: list[RecurringCharge],
     *,
     actions: tuple[tuple[str, Decision | None], ...],
+    show_dates: bool = False,
 ) -> None:
     # st.table wraps long names instead of truncating them, so charges that
     # differ only by trailing digits stay distinguishable.
@@ -94,6 +105,9 @@ def _render_group(
                         decision=decision,
                     )
                 st.rerun()
+        if show_dates:
+            with st.expander(translate("recurring.charge_dates")):
+                st.markdown(_charge_dates(charge))
 
 
 def _render_notices(
@@ -199,6 +213,7 @@ def main() -> None:
                     ("recurring.confirm", Decision.CONFIRMED),
                     ("recurring.dismiss", Decision.DISMISSED),
                 ),
+                show_dates=True,
             )
         else:
             st.info(translate("recurring.no_proposals"))

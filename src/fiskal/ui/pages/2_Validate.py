@@ -300,6 +300,7 @@ def main() -> None:
     apply_profile_language()
     st.set_page_config(page_title=translate("nav.validate"), page_icon="✅")
     st.header(translate("nav.validate"))
+    st.caption(translate("validate.intro"))
     show_flashes()
     with open_session() as session:
         if not list_cost_centers(session):

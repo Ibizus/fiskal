@@ -34,6 +34,7 @@ def main() -> None:
     apply_profile_language()
     st.set_page_config(page_title=translate("nav.settings"), page_icon="⚙️")
     st.header(translate("nav.settings"))
+    st.caption(translate("settings.intro"))
     section = st.radio(
         translate("nav.settings"),
         list(SECTIONS),

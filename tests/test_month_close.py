@@ -189,6 +189,7 @@ def test_validation_refuses_closed_month(session: Session) -> None:
             category_id=category.id,
             cost_center_id=None,
             person_id=None,
+            acknowledged_validated=True,
         )
     reopen_month(session, JAN)
     return_to_queue(session, rule_row.id)

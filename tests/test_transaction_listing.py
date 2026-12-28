@@ -326,8 +326,50 @@ def test_transaction_totals_matches_income_and_expense_semantics(
 
     assert totals.count == len(created)
     assert totals.income_minor == salary
-    assert totals.expense_minor == groceries + coffee + refund
+    assert totals.expense_minor == groceries + coffee
+    assert totals.refund_minor == refund
     assert totals.balance_minor == salary + groceries + coffee + refund
+
+
+def test_transaction_totals_refund_filter_has_zero_expenses(
+    session: Session,
+) -> None:
+    """A refund-only filter reports refunds and balance but no expenses."""
+    account = _account(session)
+    refund = 1_607_46
+    _transaction(
+        session,
+        account=account,
+        category=_category(session, key="category.food"),
+        amount_minor=refund,
+        transaction_type=TransactionType.REFUND,
+    )
+
+    totals = transaction_totals(
+        session,
+        TransactionFilter(transaction_type=TransactionType.REFUND.value),
+    )
+
+    assert totals.count == 1
+    assert totals.income_minor == 0
+    assert totals.refund_minor == refund
+    assert totals.expense_minor == 0
+    assert totals.balance_minor == refund
+
+
+def test_transaction_totals_without_refunds_have_zero_refund_total(
+    session: Session,
+) -> None:
+    """Without refunds the separate refund total is zero."""
+    account = _account(session)
+    expense = -1_000
+    _transaction(session, account=account, amount_minor=expense)
+
+    totals = transaction_totals(session)
+
+    assert totals.refund_minor == 0
+    assert totals.expense_minor == expense
+    assert totals.balance_minor == expense
 
 
 def test_transaction_totals_covers_more_rows_than_the_display_cap(

@@ -331,7 +331,12 @@ Cross-cutting business rules:
   modified silently. Rule changes reclassify pending transactions and the
   transactions a user rule validated automatically (they follow the rule: they
   return to the queue when it no longer matches); transactions validated by
-  hand never change on their own. A hand-set holder stays manual and a holder
+  hand never change on their own. The owner can reclassify any validated,
+  unpaired transaction in an open month after confirming a warning. That changes
+  only that transaction, which becomes a manual classification: no rule is
+  created or edited and no other transaction is reclassified. The history layer
+  reads the new classification the next time it classifies or suggests. A
+  hand-set holder stays manual and a holder
   set by a rule stays rule-owned. The owner can filter the transactions a rule
   validated, correct one (it then sticks as a manual classification) or send it
   back to the queue. An explicit bulk action with a preview can reapply rules
@@ -430,8 +435,11 @@ Six Streamlit pages in the core:
    at once (OR inside one filter, AND across filters), and an operation-date
    range with this-month, last-month, this-year and last-year shortcuts.
    Totals for the whole filtered result — number of movements, income,
-   expenses and balance — are shown above the table. These totals show the
-   filtered movements as they are, including cash-account expenses.
+   refunds, expenses and balance — are shown above the table. Expenses are
+   gross here (expense movements only, not reduced by refunds), so income,
+   refunds and expenses add up to the balance; reports still net refunds
+   against expenses. These totals show the filtered movements as they are,
+   including cash-account expenses.
    Unclassified movements match only while the category and cost center
    filters are empty. Full editing and deletion apply only to manual and
    template-generated rows; imported bank data stays immutable (ADR 0007).
@@ -498,7 +506,8 @@ decimal amounts and the currency in its own column.
 
 The **Recurring charges** report is implemented: it lists the detector's
 proposals and the confirmed recurring charges with the date and amount of the
-last increase. The amount tolerance and the minimum occurrences are profile
+last increase. Each proposal also lists every charge date (with the amounts when
+they differ). The amount tolerance and the minimum occurrences are profile
 settings (defaults 10%, 3 and 2 for yearly) edited in Settings and validated
 in the domain layer. Notices are implemented: pending proposals show on the
 page and as a Home alert, and an increase of a confirmed charge shows until
