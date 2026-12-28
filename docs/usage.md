@@ -152,7 +152,7 @@ records every close and reopen.
 ## 6. Reports
 
 Open **Reports**: **Yearly summary**, **Cost-center view** and **Income
-view**. Filters apply to all three.
+view**. The account, category and cost center filters apply to all three.
 
 **View** has two choices:
 
