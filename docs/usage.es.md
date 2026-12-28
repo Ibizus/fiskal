@@ -158,7 +158,8 @@ Un mes cerrado rechaza importaciones. Para cambiarlo: **Reabrir mes**. El
 ## 6. Informes
 
 Abre **Informes**: **Resumen anual**, **Vista por centro de coste** y **Vista
-de ingresos**. Los filtros valen para las tres.
+de ingresos**. Los filtros de cuenta, categoría y centro de coste valen para las
+tres.
 
 **Vista** tiene dos opciones:
 
