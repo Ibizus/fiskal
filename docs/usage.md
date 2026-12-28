@@ -139,6 +139,9 @@ listed.
   use **Send back to the queue**.
 - To add a note: **Edit a movement** → choose it → **Note** → save. Bank
   amounts and dates never change.
+- Validated by mistake? In **Edit a movement**, change the type, category or
+  cost center, tick the box that confirms the change and save. Only that
+  movement changes. In a closed month, reopen the month first.
 
 ### Close the month
 
@@ -252,11 +255,12 @@ it private. Fiskal cannot restore a backup yet; keep the file anyway.
 
 **Can I use another bank?** Not yet. Only the Openbank export.
 
-**Can I edit an imported amount or date?** No. You can edit the note, and the
-type, category and cost center until you validate it by hand.
+**Can I edit an imported amount or date?** No. You can edit the note, type,
+category and cost center.
 
 **I validated wrongly.** A rule's movement: **Send back to the queue**. A group:
-**Return group to pending**. Otherwise only the note can change.
+**Return group to pending**. Any single movement: **Edit a movement**, change its
+classification and confirm.
 
 **Why will my month not close?** It has pending movements.
 

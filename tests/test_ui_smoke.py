@@ -23,6 +23,7 @@ from fiskal.classification import (
     seed_neutral_data,
     set_cost_center_active,
     set_rule_active,
+    validate_transaction,
 )
 from fiskal.db.models import (
     Account,
@@ -37,6 +38,7 @@ from fiskal.db.models import (
 from fiskal.db.session import build_session_factory
 from fiskal.domain.enums import CategoryKind, TransactionStatus, TransactionType
 from fiskal.i18n import set_active_locale, translate
+from fiskal.month_close import close_month
 from fiskal.profile_settings import get_language, set_language
 from fiskal.reports.recurring_charges import load_detection_settings
 from fiskal.services import list_categories, list_cost_centers
@@ -1548,25 +1550,95 @@ def test_transactions_note_only_save_keeps_rule_validation(
     assert stored.category_id == before.category_id
 
 
-def test_transactions_locks_classification_right_after_validating(
+def _seed_hand_validated(profile: Path) -> UUID:
+    """Create one imported movement validated by hand."""
+    (txn_id,) = _seed_pending(profile, [-1000])
+    factory = build_session_factory(_profile_url(profile))
+    with factory() as session:
+        expense = next(
+            c for c in list_categories(session) if c.kind == CategoryKind.EXPENSE.value
+        )
+        validate_transaction(
+            session,
+            txn_id,
+            transaction_type=TransactionType.EXPENSE,
+            category_id=expense.id,
+            cost_center_id=None,
+            person_id=None,
+        )
+    return txn_id
+
+
+def _confirm_box(app: AppTest, txn_id: UUID):
+    prefix = f"edit_imported_{txn_id}_confirm_"
+    return next(box for box in app.checkbox if box.key.startswith(prefix))
+
+
+def test_transactions_reclassifies_validated_movement_after_confirmation(
     isolated_profile: Path,
 ) -> None:
-    """The rerun after Save and validate shows the row locked to note-only."""
-    (txn_id,) = _seed_pending(isolated_profile, [-1000])
-    position = _category_position(isolated_profile, CategoryKind.EXPENSE)
+    """A validated movement warns, refuses unconfirmed and saves once confirmed."""
+    txn_id = _seed_hand_validated(isolated_profile)
+    before = _stored(isolated_profile, txn_id)
 
     app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
-    app.selectbox(key=f"edit_imported_{txn_id}_category").select_index(position + 1)
+    assert any("already validated" in w.value for w in app.warning)
+    app.selectbox(key=f"edit_imported_{txn_id}_cost_center").select_index(1)
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert any("Confirm that you want" in e.value for e in app.error)
+    assert _stored(isolated_profile, txn_id).cost_center_id == before.cost_center_id
+
+    _confirm_box(app, txn_id).check()
     app.button(key=f"edit_imported_{txn_id}_save").click().run()
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert "Movement saved." in [s.value for s in app.toast]
+    stored = _stored(isolated_profile, txn_id)
+    assert stored.cost_center_id is not None
+    assert stored.cost_center_id != before.cost_center_id
+    assert stored.category_id == before.category_id
+    assert _confirm_box(app, txn_id).value is False
+
+
+def test_transactions_refuses_reclassification_in_closed_month(
+    isolated_profile: Path,
+) -> None:
+    """A confirmed change in a closed month points to reopening the month."""
+    txn_id = _seed_hand_validated(isolated_profile)
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        close_month(session, date(2024, 1, 1))
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    app.selectbox(key=f"edit_imported_{txn_id}_cost_center").select_index(1)
+    _confirm_box(app, txn_id).check()
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert any("Reopen it" in e.value for e in app.error)
+    assert _stored(isolated_profile, txn_id).cost_center_id is None
+
+
+def test_transactions_asks_to_confirm_right_after_validating(
+    isolated_profile: Path,
+) -> None:
+    """The rerun after Save and validate shows the validated warning."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    position = _category_position(isolated_profile, CategoryKind.EXPENSE)
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+    assert not app.warning
+    app.selectbox(key=f"edit_imported_{txn_id}_category").select_index(position + 1)
+    app.button(key=f"edit_imported_{txn_id}_save").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
     assert _stored(isolated_profile, txn_id).status == (
         TransactionStatus.VALIDATED.value
     )
-    keys = {box.key for box in app.selectbox}
-    assert f"edit_imported_{txn_id}_category" not in keys
-    assert f"edit_imported_{txn_id}_type" not in keys
+    assert any("already validated" in w.value for w in app.warning)
+    assert _confirm_box(app, txn_id).value is False
 
 
 def test_settings_create_forms_are_collapsed_until_plus(

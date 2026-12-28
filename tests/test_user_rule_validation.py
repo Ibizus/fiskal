@@ -78,6 +78,7 @@ def test_rule_from_correction_clears_every_matching_pending_row(
         category_id=food.id,
         cost_center_id=None,
         person_id=None,
+        acknowledged_validated=True,
     )
 
     for txn in others:
@@ -336,6 +337,7 @@ def test_correcting_a_rule_validated_row_sticks_as_manual(session: Session) -> N
         category_id=misc.id,
         cost_center_id=None,
         person_id=None,
+        acknowledged_validated=True,
     )
     delete_rule(session, rule.id)
 

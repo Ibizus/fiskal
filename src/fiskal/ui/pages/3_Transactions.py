@@ -2,7 +2,8 @@
 
 Any listed movement can be selected for editing. Manual and template-generated
 rows are fully editable and deletable; imported bank rows only allow their note
-and, while not validated by hand, their classification (ADR 0007). A change to
+and, unless paired as an internal transfer, their classification (ADR 0007).
+Reclassifying a validated imported row needs a confirmation. A change to
 a manual or template-generated row that touches a closed month is applied only
 after the owner confirms a warning listing it.
 """
@@ -362,13 +363,6 @@ def _render_entry_editor(session: Session, txn: Transaction) -> None:
         closed_months_ack.attempt(session, _ACK_KEY, _delete(txn.id))
 
 
-def _classification_editable(txn: Transaction) -> bool:
-    """Return whether an imported row's classification may still be changed."""
-    if txn.paired_transaction_id is not None:
-        return False
-    return txn.status == TransactionStatus.PENDING.value or txn.validated_by_rule
-
-
 def _classification_changed(
     txn: Transaction,
     chosen_type: str | None,
@@ -386,7 +380,8 @@ def _classification_changed(
 def _render_imported_editor(session: Session, txn: Transaction) -> None:
     prefix = f"edit_imported_{txn.id}"
     st.caption(translate("transactions.imported_locked"))
-    editable = _classification_editable(txn)
+    editable = txn.paired_transaction_id is None
+    validated = txn.status == TransactionStatus.VALIDATED.value
     categories = list_categories(session, active_only=False)
     category_choices = _active_with_current(
         categories, next((c for c in categories if c.id == txn.category_id), None)
@@ -397,16 +392,13 @@ def _render_imported_editor(session: Session, txn: Transaction) -> None:
         next((c for c in cost_centers if c.id == txn.cost_center_id), None),
     )
     if not editable:
-        st.caption(
-            translate(
-                "transactions.paired_locked"
-                if txn.paired_transaction_id is not None
-                else "transactions.classification_locked"
-            )
-        )
+        st.caption(translate("transactions.paired_locked"))
     with st.form(f"transactions_edit_imported_form_{txn.id}"):
         chosen_type = category = cost_center = None
+        confirmed = False
         if editable:
+            if validated:
+                st.warning(translate("transactions.validated_warning"))
             chosen_type = st.selectbox(
                 translate("transactions.type"),
                 _ENTRY_TYPES,
@@ -440,6 +432,15 @@ def _render_imported_editor(session: Session, txn: Transaction) -> None:
                 ),
                 key=f"{prefix}_cost_center",
             )
+            if validated:
+                # Keyed by the stored classification so a saved change asks again.
+                confirmed = st.checkbox(
+                    translate("transactions.reclassify_confirm"),
+                    key=(
+                        f"{prefix}_confirm_{txn.transaction_type}_"
+                        f"{txn.category_id}_{txn.cost_center_id}"
+                    ),
+                )
         note = st.text_area(
             translate("transactions.note"),
             value=txn.note or "",
@@ -448,7 +449,7 @@ def _render_imported_editor(session: Session, txn: Transaction) -> None:
         saved = st.form_submit_button(
             translate(
                 "transactions.save_imported_validate"
-                if editable
+                if editable and not validated
                 else "transactions.save_imported"
             ),
             key=f"{prefix}_save",
@@ -469,6 +470,7 @@ def _render_imported_editor(session: Session, txn: Transaction) -> None:
                 category_id=category.id,
                 cost_center_id=cost_center.id if cost_center is not None else None,
                 person_id=txn.person_id,
+                acknowledged_validated=confirmed,
             )
         update_imported_note(session, txn.id, note)
     except ValidationError as exc:

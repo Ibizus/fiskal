@@ -633,6 +633,7 @@ def test_undo_skips_rows_corrected_by_hand_and_unlinked(session: Session) -> Non
         category_id=other.id,
         cost_center_id=None,
         person_id=None,
+        acknowledged_validated=True,
     )
 
     undone = undo_guided_action(session, outcome.action.id)
