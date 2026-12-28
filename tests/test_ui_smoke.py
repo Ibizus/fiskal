@@ -355,10 +355,10 @@ def test_validate_offers_only_categories_that_fit_the_type(
     assert not expense_labels & set(options)
 
 
-def test_validate_leaves_cost_center_empty_without_banner(
+def test_validate_defaults_to_personal_cost_center_without_banner(
     isolated_profile: Path,
 ) -> None:
-    """Built-in cost centers hide the banner and no cost center is preselected."""
+    """Built-in cost centers hide the banner and Personal is preselected."""
     (txn_id,) = _seed_pending(isolated_profile, [-1000])
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
@@ -371,7 +371,8 @@ def test_validate_leaves_cost_center_empty_without_banner(
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     selected = app.selectbox(key=f"validate_{txn_id}_cost_center").value
-    assert selected is None
+    assert selected is not None
+    assert selected.id == by_key["costcenter.personal"]
     assert not any("cost center" in info.value for info in app.info)
 
 
@@ -443,10 +444,59 @@ def test_validate_rule_uses_edited_pattern(isolated_profile: Path) -> None:
     assert not app.exception, f"App raised an exception: {app.exception}"
     new_rules = [r for r in _rules(isolated_profile) if r.id not in seeded_rule_ids]
     assert [rule.pattern for rule in new_rules] == ["custom pattern"]
-    assert [rule.cost_center_id for rule in new_rules] == [None]
     stored = _stored(isolated_profile, txn_id)
     assert stored.status == TransactionStatus.VALIDATED.value
-    assert stored.cost_center_id is None
+
+
+def _cost_center_ids(profile: Path) -> dict[str | None, UUID]:
+    with build_session_factory(_profile_url(profile))() as session:
+        return {center.name_key: center.id for center in list_cost_centers(session)}
+
+
+def test_validate_without_rule_stores_the_preselected_cost_center(
+    isolated_profile: Path,
+) -> None:
+    """A plain validation keeps Personal and creates no rule."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    seeded_rule_ids = {rule.id for rule in _rules(isolated_profile)}
+    expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(expense_index)
+    app.button(key=f"validate_{txn_id}_submit").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    centers = _cost_center_ids(isolated_profile)
+    stored = _stored(isolated_profile, txn_id)
+    assert stored.status == TransactionStatus.VALIDATED.value
+    assert stored.cost_center_id == centers["costcenter.personal"]
+    assert {rule.id for rule in _rules(isolated_profile)} == seeded_rule_ids
+
+
+@pytest.mark.parametrize("rule_center", [None, "costcenter.household"])
+def test_validate_rule_stores_only_its_own_cost_center(
+    isolated_profile: Path, rule_center: str | None
+) -> None:
+    """The rule takes its own field; the movement keeps Personal either way."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    seeded_rule_ids = {rule.id for rule in _rules(isolated_profile)}
+    expense_index = _category_index(isolated_profile, CategoryKind.EXPENSE)
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+    centers = _cost_center_ids(isolated_profile)
+    app.selectbox(key=f"validate_{txn_id}_expense_category").select_index(expense_index)
+    app.checkbox(key=f"validate_{txn_id}_create_rule").check()
+    rule_field = app.selectbox(key=f"validate_{txn_id}_rule_cost_center")
+    assert rule_field.value is None
+    if rule_center is not None:
+        rule_field.select_index(list(centers).index(rule_center) + 1)
+    app.button(key=f"validate_{txn_id}_submit").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    (rule,) = [r for r in _rules(isolated_profile) if r.id not in seeded_rule_ids]
+    assert rule.cost_center_id == (centers[rule_center] if rule_center else None)
+    stored = _stored(isolated_profile, txn_id)
+    assert stored.cost_center_id == centers["costcenter.personal"]
 
 
 def test_validate_hides_rows_with_open_pair_proposal(isolated_profile: Path) -> None:
@@ -871,11 +921,10 @@ def test_settings_delete_message_names_usage_and_places(
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     message = next(c.value for c in app.caption if "2 rule(s)" in c.value)
-    assert "0 movement(s) (Transactions)" in message
-    assert "2 rule(s) (Settings → Rules)" in message
-    assert "0 template(s) (Settings → Templates)" in message
-    assert "0 account(s) (Import → Accounts and holders)" in message
-    assert "can only be deactivated" not in message
+    assert "0 movement(s), 2 rule(s), 0 template(s) and 0 account default(s)" in message
+    assert "Settings → Rules" in message
+    assert "Account defaults cannot be edited in the app yet" in message
+    assert "Import →" not in message
 
 
 def test_settings_rejects_duplicate_cost_center(isolated_profile: Path) -> None:

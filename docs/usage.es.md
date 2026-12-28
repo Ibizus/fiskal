@@ -83,9 +83,17 @@ Ejemplos:
 - Alquiler que cobras de un piso: *Piso A* + *Ingresos por alquiler*.
 
 Un elemento que siguen usando movimientos, reglas, plantillas o valores por
-defecto de cuentas no se puede eliminar: cambia o elimina antes esas
-referencias. Tampoco se puede desactivar mientras una regla activa o el valor
-por defecto de una cuenta lo sigan usando.
+defecto de cuentas no se puede eliminar hasta que cambien esas referencias:
+
+- Movimientos: cámbialos en **Movimientos**. Los importados validados a mano o
+  emparejados están bloqueados ahí.
+- Reglas: edítalas o elimínalas en **Ajustes** → **Reglas**.
+- Plantillas: edítalas en **Ajustes** → **Plantillas**; no se pueden eliminar.
+- Valores por defecto de cuentas (solo centros de coste): aún no se pueden
+  editar en la aplicación.
+
+Tampoco se puede desactivar mientras una regla activa o el valor por defecto de
+una cuenta activa lo sigan usando.
 
 ## 5. Rutina mensual
 
@@ -128,7 +136,8 @@ quedan en la página.
 **Ahorra tiempo con una regla.** Marca **Crear regla a partir de esta
 corrección** y revisa el **Patrón de la regla** (un texto corto, como el nombre
 de una tienda). Fiskal valida los demás movimientos pendientes que lo
-contienen, y las próximas importaciones también.
+contienen, y las próximas importaciones también. El **Centro de coste de la
+regla** empieza vacío: elige uno solo si la regla debe asignarlo siempre.
 
 **Muchos a la vez.** Pon **Vista** en **Por concepto (guiado)**. Los
 movimientos con la misma descripción se agrupan. Elige tipo, categoría y centro

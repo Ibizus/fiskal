@@ -506,14 +506,17 @@ def test_cost_center_in_use_message_names_counts_and_places(
         delete_cost_center(session, center.id)
 
     message = raised.value.message("en")
-    assert "0 movement(s) (Transactions)" in message
-    assert "1 rule(s) (Settings → Rules)" in message
-    assert "0 template(s) (Settings → Templates)" in message
-    assert "0 account(s) (Import → Accounts and holders)" in message
-    assert "can only be deactivated" not in message
+    assert "0 movement(s), 1 rule(s), 0 template(s) and 0 account default(s)" in message
+    assert "imported ones validated by hand or paired are locked" in message
+    assert "Settings → Rules" in message
+    assert "they can be edited, not removed" in message
+    assert "Account defaults cannot be edited in the app yet" in message
+    assert "Import →" not in message
     spanish = raised.value.message("es")
-    assert "1 regla(s) (Ajustes → Reglas)" in spanish
-    assert "solo se puede desactivar" not in spanish
+    assert "1 regla(s)" in spanish
+    assert "Ajustes → Reglas" in spanish
+    assert "aún no se puede editar en la aplicación" in spanish
+    assert "Importar →" not in spanish
 
 
 def test_cost_center_deletable_after_reassigning_movements(session: Session) -> None:
@@ -638,14 +641,13 @@ def test_category_in_use_message_names_counts_and_places(session: Session) -> No
         delete_category(session, category.id)
 
     message = raised.value.message("en")
-    assert "0 movement(s) (Transactions)" in message
-    assert "1 rule(s) (Settings → Rules)" in message
-    assert "0 template(s) (Settings → Templates)" in message
-    assert "account(s)" not in message
-    assert "can only be deactivated" not in message
+    assert "0 movement(s), 1 rule(s) and 0 template(s)" in message
+    assert "imported ones validated by hand or paired are locked" in message
+    assert "they can be edited, not removed" in message
+    assert "ccount" not in message
     spanish = raised.value.message("es")
-    assert "1 regla(s) (Ajustes → Reglas)" in spanish
-    assert "solo se puede desactivar" not in spanish
+    assert "1 regla(s)" in spanish
+    assert "se pueden editar, no eliminar" in spanish
 
 
 def test_delete_missing_items_raise(session: Session) -> None:

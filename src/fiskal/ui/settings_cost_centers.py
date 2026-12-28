@@ -70,7 +70,9 @@ def _create_form(session: Session) -> None:
 def _render_delete(session: Session, cost_center: CostCenter, key: str) -> bool:
     usage = cost_center_usage(session, cost_center.id)
     reason = (
-        translate("settings.delete_in_use").format(**usage.params()) if usage else None
+        translate("settings.error.cost_center_in_use").format(**usage.params())
+        if usage
+        else None
     )
     try:
         return render_delete(

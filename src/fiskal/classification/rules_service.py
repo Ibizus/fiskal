@@ -468,11 +468,14 @@ def validate_and_create_rule(
     cost_center_id: UUID | None,
     person_id: UUID | None,
     pattern: str | None = None,
+    rule_cost_center_id: UUID | None = None,
 ) -> CorrectionRuleResult:
     """Validate a correction by hand, then create a rule from it.
 
     The corrected transaction becomes a manual validated classification; the
     new user rule then validates every other pending transaction it matches.
+    ``cost_center_id`` belongs to the corrected transaction only; the rule
+    assigns ``rule_cost_center_id``, or no cost center when it is ``None``.
     ``validated_count`` is the number of those other transactions that were
     pending before the rule was created. The rule
     input is checked first, so nothing is written when it is invalid.
@@ -482,7 +485,7 @@ def validate_and_create_rule(
         transaction_id,
         transaction_type=transaction_type,
         category_id=category_id,
-        cost_center_id=cost_center_id,
+        cost_center_id=rule_cost_center_id,
         person_id=person_id,
         pattern=pattern,
     )

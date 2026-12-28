@@ -48,7 +48,9 @@ from fiskal.ui.validate_common import (
     categories_for_type,
     category_option_label,
     cost_center_option_label,
+    none_first_index,
     person_option_label,
+    personal_cost_center_id,
 )
 
 GROUP_PAGE_SIZE = 10
@@ -76,6 +78,7 @@ class _FormValues:
     person: Person | None
     create_rule: bool
     pattern: str
+    rule_cost_center: CostCenter | None
 
 
 def group_widget_key(key: GroupKey) -> str:
@@ -246,11 +249,23 @@ def _render_group_form(
             value=group.key.normalized_description,
             key=f"{base}_pattern",
         )
+        rule_cost_center = st.selectbox(
+            translate("validate.rule_cost_center"),
+            [None, *options.cost_centers],
+            help=translate("validate.rule_cost_center_help"),
+            format_func=cost_center_option_label,
+            key=f"{base}_rule_cost_center",
+        )
         _render_affected(
             session, group, held_ids, create_rule=create_rule, pattern=pattern
         )
         return _render_classification_form(
-            base, group, options, create_rule=create_rule, pattern=pattern
+            base,
+            group,
+            options,
+            create_rule=create_rule,
+            pattern=pattern,
+            rule_cost_center=rule_cost_center,
         )
 
 
@@ -261,6 +276,7 @@ def _render_classification_form(
     *,
     create_rule: bool,
     pattern: str,
+    rule_cost_center: CostCenter | None,
 ) -> _FormValues | None:
     chosen_type = st.selectbox(
         translate("validate.type"),
@@ -281,6 +297,10 @@ def _render_classification_form(
         chosen_cost_center = st.selectbox(
             translate("validate.cost_center"),
             [None, *options.cost_centers],
+            index=none_first_index(
+                [item.id for item in options.cost_centers],
+                personal_cost_center_id(options.cost_centers),
+            ),
             format_func=cost_center_option_label,
             key=f"{base}_cost_center",
         )
@@ -304,6 +324,7 @@ def _render_classification_form(
         person=chosen_person,
         create_rule=create_rule,
         pattern=pattern,
+        rule_cost_center=rule_cost_center,
     )
 
 
@@ -325,6 +346,9 @@ def _confirm(session: Session, group: TransactionGroup, values: _FormValues) -> 
             classification,
             create_rule=values.create_rule,
             rule_pattern=values.pattern,
+            rule_cost_center_id=(
+                values.rule_cost_center.id if values.rule_cost_center else None
+            ),
             expected_count=group.row_count,
         )
     except (GuidedError, RuleValidationError, ValidationError) as exc:

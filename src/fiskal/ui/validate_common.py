@@ -15,6 +15,17 @@ TYPE_OPTIONS = [
 ]
 
 
+PERSONAL_COST_CENTER_KEY = "costcenter.personal"
+
+
+def personal_cost_center_id(cost_centers: list[CostCenter]) -> object | None:
+    """Return the id of the built-in Personal cost center, if it is offered."""
+    for cost_center in cost_centers:
+        if cost_center.name_key == PERSONAL_COST_CENTER_KEY:
+            return cost_center.id
+    return None
+
+
 def categories_for_type(
     categories: list[Category], transaction_type: str
 ) -> list[Category]:

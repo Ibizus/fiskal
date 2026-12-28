@@ -40,6 +40,7 @@ from fiskal.ui.validate_common import (
     cost_center_option_label,
     none_first_index,
     person_option_label,
+    personal_cost_center_id,
 )
 from fiskal.ui.validate_guided import render_guided, render_progress
 
@@ -79,6 +80,8 @@ def _render_transaction(
         category_id = suggestion.preselected.category_id
         if cost_center_id is None:
             cost_center_id = suggestion.preselected.cost_center_id
+    if cost_center_id is None:
+        cost_center_id = personal_cost_center_id(cost_centers)
 
     caption = (
         f"{account_names.get(txn.account_id, '')} · "
@@ -141,6 +144,13 @@ def _render_transaction(
             value=(txn.counterparty or txn.normalized_description).strip(),
             key=f"validate_{txn.id}_pattern",
         )
+        rule_cost_center = st.selectbox(
+            translate("validate.rule_cost_center"),
+            [None, *cost_centers],
+            help=translate("validate.rule_cost_center_help"),
+            format_func=cost_center_option_label,
+            key=f"validate_{txn.id}_rule_cost_center",
+        )
 
         # Confirming the proposal as shown and saving a correction are the same
         # action: the movement is validated with whatever the fields hold.
@@ -168,6 +178,9 @@ def _render_transaction(
                 cost_center_id=cost_center_id,
                 person_id=person_id,
                 pattern=pattern or None,
+                rule_cost_center_id=(
+                    rule_cost_center.id if rule_cost_center is not None else None
+                ),
             )
             flash("success", translate("validate.validated"))
             flash(
