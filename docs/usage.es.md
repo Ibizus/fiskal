@@ -145,6 +145,9 @@ listan los 500 últimos.
   corregir uno, usa **Devolver a la cola**.
 - Para añadir una nota: **Editar un movimiento** → elígelo → **Nota** →
   guardar. Los importes y fechas del banco no cambian.
+- ¿Validado por error? En **Editar un movimiento**, cambia el tipo, la
+  categoría o el centro de coste, marca la casilla que confirma el cambio y
+  guarda. Solo cambia ese movimiento. En un mes cerrado, reábrelo antes.
 
 ### Cerrar el mes
 
@@ -259,10 +262,11 @@ igualmente.
 **¿Puedo usar otro banco?** Todavía no. Solo la exportación de Openbank.
 
 **¿Puedo editar un importe o una fecha importados?** No. Puedes editar la nota,
-y el tipo, la categoría y el centro de coste hasta que lo valides a mano.
+el tipo, la categoría y el centro de coste.
 
 **He validado mal.** Si fue una regla: **Devolver a la cola**. Si fue un grupo:
-**Devolver grupo a pendiente**. En otro caso solo se puede cambiar la nota.
+**Devolver grupo a pendiente**. Un movimiento suelto: **Editar un movimiento**,
+cambia su clasificación y confirma.
 
 **¿Por qué no se cierra mi mes?** Tiene movimientos pendientes.
 

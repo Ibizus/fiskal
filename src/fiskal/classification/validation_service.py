@@ -6,9 +6,11 @@ makes it stable under later reclassification and feeds the validated-history
 suggestions used by the next import.
 
 Rows that a rule created by the owner validated automatically (flagged
-``validated_by_rule``) are not in the queue. The owner can still correct one with
-``validate_transaction``, which turns it into a manual classification, or send
-it back to the queue with ``return_to_queue``.
+``validated_by_rule``) are not in the queue. The owner can send one back to the
+queue with ``return_to_queue``.
+
+Any validated movement, by hand or by rule, can be corrected with
+``validate_transaction`` once the caller acknowledges it is already validated.
 """
 
 from __future__ import annotations
@@ -185,14 +187,19 @@ def validate_transaction(
     category_id: UUID,
     cost_center_id: UUID | None,
     person_id: UUID | None,
+    acknowledged_validated: bool = False,
 ) -> Transaction:
-    """Confirm or correct one pending transaction and mark it validated.
+    """Confirm or correct one transaction and mark it validated.
 
     The classification becomes manual so later reclassification never changes
     it, and the row starts feeding validated-history suggestions. Setting a
     person by hand also flips the origin to manual, so reclassification cannot
-    clear the person as rule-owned. A row that a user rule validated
-    automatically can be corrected the same way and then sticks as manual.
+    clear the person as rule-owned.
+
+    A transaction that is already validated, by hand or by a user rule, is
+    changed only with ``acknowledged_validated``. Only that row is written: no
+    rule is created or edited and no other transaction is reclassified. Its new
+    classification is what the history layer reads from then on.
     """
     type_enum = check_classification(
         session,
@@ -204,17 +211,17 @@ def validate_transaction(
     txn = session.get(Transaction, transaction_id)
     if txn is None:
         raise ValidationError("transaction not found", "errors.validation.not_found")
-    if txn.status == TransactionStatus.VALIDATED.value and not _is_rule_validated(txn):
-        raise ValidationError(
-            "transaction is already validated",
-            "errors.validation.already_validated",
-        )
     if txn.paired_transaction_id is not None:
         raise ValidationError(
             "cannot validate an internal transfer",
             "errors.validation.transfer_by_pairing",
         )
     _require_open_month(session, txn)
+    if txn.status == TransactionStatus.VALIDATED.value and not acknowledged_validated:
+        raise ValidationError(
+            "transaction is already validated",
+            "errors.validation.already_validated",
+        )
 
     txn.transaction_type = type_enum.value
     txn.category_id = category_id

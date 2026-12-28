@@ -331,7 +331,12 @@ Cross-cutting business rules:
   modified silently. Rule changes reclassify pending transactions and the
   transactions a user rule validated automatically (they follow the rule: they
   return to the queue when it no longer matches); transactions validated by
-  hand never change on their own. A hand-set holder stays manual and a holder
+  hand never change on their own. The owner can reclassify any validated,
+  unpaired transaction in an open month after confirming a warning. That changes
+  only that transaction, which becomes a manual classification: no rule is
+  created or edited and no other transaction is reclassified. The history layer
+  reads the new classification the next time it classifies or suggests. A
+  hand-set holder stays manual and a holder
   set by a rule stays rule-owned. The owner can filter the transactions a rule
   validated, correct one (it then sticks as a manual classification) or send it
   back to the queue. An explicit bulk action with a preview can reapply rules
