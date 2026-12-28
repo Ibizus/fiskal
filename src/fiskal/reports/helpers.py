@@ -197,11 +197,18 @@ class TransactionTotals:
     count: int
     income_minor: int
     expense_minor: int
+    refund_minor: int
+    refund_count: int
 
     @property
     def balance_minor(self) -> int:
         """Income plus expenses (the signed net of counted movements)."""
         return self.income_minor + self.expense_minor
+
+    @property
+    def has_refunds(self) -> bool:
+        """Whether the filtered set contains any refund movement."""
+        return self.refund_count > 0
 
 
 def transaction_totals(
@@ -212,7 +219,9 @@ def transaction_totals(
     Unlike :func:`list_transactions`, this query is not capped at a display
     limit, so ``count`` covers the whole filtered set. Income is the sum of
     ``income`` movements; expenses are the sum of ``expense`` movements net of
-    ``refund`` movements; balance is income plus expenses.
+    ``refund`` movements; balance is income plus expenses. ``refund_minor`` is
+    the separate sum of ``refund`` movements and ``refund_count`` tells whether
+    the filtered set contains any.
     """
     filters = filters or TransactionFilter()
     statement = _apply_filters(select(Transaction), filters)
@@ -240,11 +249,39 @@ def transaction_totals(
         ),
         0,
     )
+    refund = func.coalesce(
+        func.sum(
+            case(
+                (
+                    Transaction.transaction_type == TransactionType.REFUND.value,
+                    Transaction.amount_minor,
+                ),
+                else_=0,
+            )
+        ),
+        0,
+    )
+    refund_count = func.coalesce(
+        func.sum(
+            case(
+                (
+                    Transaction.transaction_type == TransactionType.REFUND.value,
+                    1,
+                ),
+                else_=0,
+            )
+        ),
+        0,
+    )
     row = session.execute(
-        statement.with_only_columns(func.count(), income, expense)
+        statement.with_only_columns(func.count(), income, expense, refund, refund_count)
     ).one()
     return TransactionTotals(
-        count=int(row[0]), income_minor=int(row[1]), expense_minor=int(row[2])
+        count=int(row[0]),
+        income_minor=int(row[1]),
+        expense_minor=int(row[2]),
+        refund_minor=int(row[3]),
+        refund_count=int(row[4]),
     )
 
 

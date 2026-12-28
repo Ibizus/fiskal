@@ -1168,7 +1168,7 @@ def test_transactions_active_filter_count_skips_empty_custom_range(
 
 
 def test_transactions_page_shows_totals(isolated_profile: Path) -> None:
-    """The page shows totals for the whole filtered set above the table."""
+    """Without refunds the page shows zero refunds and plain Expenses."""
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         seed_neutral_data(session)
@@ -1184,8 +1184,39 @@ def test_transactions_page_shows_totals(isolated_profile: Path) -> None:
     assert metrics == {
         "Movements": "3",
         "Income": "50.00 EUR",
+        "Refunds": "0.00 EUR",
         "Expenses": "-30.00 EUR",
         "Balance": "20.00 EUR",
+    }
+
+
+def test_transactions_page_totals_with_refunds_label_expenses_as_net(
+    isolated_profile: Path,
+) -> None:
+    """With refunds the totals row adds Refunds and labels Expenses as net."""
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        seed_neutral_data(session)
+        account = _account(session)
+        _transaction(session, account=account, amount_minor=-10_000, description="a")
+        _transaction(
+            session,
+            account=account,
+            amount_minor=2_000,
+            description="b",
+            transaction_type=TransactionType.REFUND,
+        )
+
+    app = AppTest.from_file(str(PAGES_DIR / "3_Transactions.py")).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    metrics = {m.label: m.value for m in app.metric}
+    assert metrics == {
+        "Movements": "2",
+        "Income": "0.00 EUR",
+        "Refunds": "20.00 EUR",
+        "Expenses (net of refunds)": "-80.00 EUR",
+        "Balance": "-80.00 EUR",
     }
 
 
