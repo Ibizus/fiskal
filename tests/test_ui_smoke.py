@@ -420,6 +420,15 @@ def test_validate_rule_uses_edited_pattern(isolated_profile: Path) -> None:
     assert [rule.pattern for rule in new_rules] == ["custom pattern"]
     stored = _stored(isolated_profile, txn_id)
     assert stored.status == TransactionStatus.VALIDATED.value
+    with build_session_factory(_profile_url(isolated_profile))() as session:
+        personal_id = next(
+            center.id
+            for center in list_cost_centers(session)
+            if center.name_key == "costcenter.personal"
+        )
+    assert stored.cost_center_id == personal_id
+    assert new_rules[0].cost_center_id == personal_id
+    assert new_rules[0].category_id == stored.category_id
 
 
 def test_validate_hides_rows_with_open_pair_proposal(isolated_profile: Path) -> None:

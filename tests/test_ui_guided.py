@@ -19,7 +19,7 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
-from fiskal.services import list_categories
+from fiskal.services import list_categories, list_cost_centers
 from fiskal.ui.validate_guided import GROUP_PAGE_SIZE, group_widget_key
 
 PAGE = Path(__file__).resolve().parents[1] / "src/fiskal/ui/pages/2_Validate.py"
@@ -173,6 +173,18 @@ def test_guided_confirm_with_rule_validates_the_group_and_creates_the_rule(
     assert _statuses(isolated_profile, "gym") == {TransactionStatus.PENDING.value}
     (rule,) = _user_rules(isolated_profile)
     assert rule.pattern == "shop"
+    with _factory(isolated_profile)() as session:
+        personal_id = next(
+            center.id
+            for center in list_cost_centers(session)
+            if center.name_key == "costcenter.personal"
+        )
+    assert rule.cost_center_id == personal_id
+    for row in _rows(isolated_profile, "shop"):
+        assert row.validated_by_rule
+        assert row.rule_id == rule.id
+        assert row.category_id == rule.category_id
+        assert row.cost_center_id == personal_id
     assert [s.value for s in app.toast] == [
         "4 movements validated.",
         "Rule created. It also validated 0 other pending movements.",
