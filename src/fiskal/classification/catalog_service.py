@@ -3,14 +3,15 @@
 Items the owner creates carry a plain-text ``custom_name``. Seed items carry a
 translation ``name_key``; renaming one stores a ``custom_name`` next to the key,
 so seeding (matched by key) never overwrites the owner's choice. Transactions,
-rules, templates and accounts may reference an item, so a used item is
-deactivated instead of deleted, and deactivated items keep their label on the
+rules, templates and accounts may reference an item, so a used item cannot be
+deleted until those references change. Deactivated items keep their label on the
 movements that already use them. Any item nothing references, default or
 owner-created, can be deleted (seeding installs each default key only once, so
 a deleted default item stays deleted); the domain refuses to delete a used one,
 so the reassign-then-delete rule does not depend on the interface. An item still
-used by an active rule cannot be deactivated until the rule is changed, so a
-rule never silently keeps assigning a hidden item.
+assigned by an active rule, or by an active account's default cost center, cannot
+be deactivated until that changes, so neither silently keeps assigning a hidden
+item.
 """
 
 from __future__ import annotations
@@ -208,7 +209,10 @@ def update_cost_center(
 def set_cost_center_active(
     session: Session, cost_center_id: UUID, *, active: bool
 ) -> CostCenter:
-    """Deactivate or reactivate a cost center; it is never deleted."""
+    """Deactivate or reactivate a cost center.
+
+    Deactivation is refused while an active rule or active account assigns it.
+    """
     cost_center = _get_cost_center(session, cost_center_id)
     if not active and cost_center.is_active:
         rules = _count(
@@ -423,7 +427,10 @@ def delete_category(session: Session, category_id: UUID) -> None:
 def set_category_active(
     session: Session, category_id: UUID, *, active: bool
 ) -> Category:
-    """Deactivate or reactivate a category; it is never deleted."""
+    """Deactivate or reactivate a category.
+
+    Deactivation is refused while an active rule assigns it.
+    """
     category = _get_category(session, category_id)
     if not active and category.is_active:
         rules = _count(
