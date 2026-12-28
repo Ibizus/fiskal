@@ -502,7 +502,8 @@ decimal amounts and the currency in its own column.
 
 The **Recurring charges** report is implemented: it lists the detector's
 proposals and the confirmed recurring charges with the date and amount of the
-last increase. The amount tolerance and the minimum occurrences are profile
+last increase. Each proposal also lists every charge date (with the amounts when
+they differ). The amount tolerance and the minimum occurrences are profile
 settings (defaults 10%, 3 and 2 for yearly) edited in Settings and validated
 in the domain layer. Notices are implemented: pending proposals show on the
 page and as a Home alert, and an increase of a confirmed charge shows until

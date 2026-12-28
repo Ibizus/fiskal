@@ -722,6 +722,7 @@ def main() -> None:
     apply_profile_language()
     st.set_page_config(page_title=translate("nav.transactions"), page_icon="🧾")
     st.header(translate("nav.transactions"))
+    st.caption(translate("transactions.intro"))
     show_flashes()
     with open_session() as session:
         accounts = list_accounts(session, active_only=False)

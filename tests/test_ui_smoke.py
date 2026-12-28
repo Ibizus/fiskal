@@ -37,7 +37,7 @@ from fiskal.db.models import (
 )
 from fiskal.db.session import build_session_factory
 from fiskal.domain.enums import CategoryKind, TransactionStatus, TransactionType
-from fiskal.i18n import set_active_locale
+from fiskal.i18n import set_active_locale, translate
 from fiskal.month_close import close_month
 from fiskal.profile_settings import get_language, set_language
 from fiskal.reports.recurring_charges import load_detection_settings
@@ -110,6 +110,29 @@ def test_home_page_links_to_working_pages(isolated_profile: Path) -> None:
         "Month close",
         "Recurring charges",
     ]
+
+
+@pytest.mark.parametrize(
+    ("page", "intro_key"),
+    [
+        (LAUNCHER, "home.intro"),
+        (PAGES_DIR / "1_Import.py", "import.intro"),
+        (PAGES_DIR / "2_Validate.py", "validate.intro"),
+        (PAGES_DIR / "3_Transactions.py", "transactions.intro"),
+        (PAGES_DIR / "4_Settings.py", "settings.intro"),
+        (PAGES_DIR / "5_Reports.py", "reports.intro"),
+        (PAGES_DIR / "6_Months.py", "months.intro"),
+        (PAGES_DIR / "7_Recurring_charges.py", "recurring.intro"),
+    ],
+)
+def test_page_opens_with_explanation(
+    isolated_profile: Path, page: Path, intro_key: str
+) -> None:
+    """Every page explains itself right under its title."""
+    app = AppTest.from_file(str(page)).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert app.caption[0].value == translate(intro_key, locale="en")
 
 
 def test_import_page_renders(isolated_profile: Path) -> None:

@@ -290,6 +290,7 @@ def main() -> None:
     apply_profile_language()
     st.set_page_config(page_title=translate("nav.reports"), page_icon="📊")
     st.header(translate("nav.reports"))
+    st.caption(translate("reports.intro"))
     show_flashes()
     with open_session() as session:
         if not list_accounts(session, active_only=False):

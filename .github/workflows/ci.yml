@@ -117,7 +117,10 @@ jobs:
         run: uv run python scripts/guard_personal_data.py
 
       - name: pip-audit
-        run: uv run pip-audit . --desc
+        # Temporary: ignore CVE-2026-137940 in pillow (pulled in by Streamlit)
+        # until a fixed pillow release exists. Remove this flag once a fixed
+        # pillow is available.
+        run: uv run pip-audit . --desc --ignore-vuln CVE-2026-137940
 
       - name: gitleaks
         uses: gitleaks/gitleaks-action@v2

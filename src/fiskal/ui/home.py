@@ -25,6 +25,7 @@ WORKING_PAGES: tuple[tuple[str, str, str], ...] = (
 def render_home() -> None:
     """Render the Home page."""
     st.header(translate("nav.home"))
+    st.caption(translate("home.intro"))
     show_flashes()
     with open_session() as session:
         overview = home_overview(session)

@@ -40,8 +40,9 @@ cortos.
    uv run streamlit run src/fiskal/ui/launcher.py
    ```
 
-3. El navegador abre Fiskal. Si no, abre la dirección que muestra la
-   terminal, normalmente `http://localhost:8501`.
+3. El navegador abre Fiskal. Si no, abre tú la dirección:
+   normalmente `http://localhost:8501`. Si ese puerto está ocupado, Streamlit
+   usa el siguiente libre (8502 en adelante) y también abre el navegador.
 
 Deja la terminal abierta mientras trabajas. Para parar, pulsa `Ctrl+C` en ella.
 
@@ -161,7 +162,8 @@ Un mes cerrado rechaza importaciones. Para cambiarlo: **Reabrir mes**. El
 ## 6. Informes
 
 Abre **Informes**: **Resumen anual**, **Vista por centro de coste** y **Vista
-de ingresos**. Los filtros valen para las tres.
+de ingresos**. Los filtros de cuenta, categoría y centro de coste valen para las
+tres.
 
 **Vista** tiene dos opciones:
 
@@ -179,7 +181,9 @@ tabla para una hoja de cálculo.
 Abre **Cargos recurrentes**.
 
 Fiskal **propone** los gastos que se repiten (mensual, trimestral, anual) con un
-importe parecido. Cada propuesta muestra el último cargo y la última subida.
+importe parecido. Cada propuesta muestra el último cargo y la última subida. Abre
+**Fechas de los cargos** bajo una propuesta para ver la fecha de cada cargo (y su
+importe cuando no son iguales), y así encontrarlos en **Movimientos**.
 
 - **Sí, es recurrente**: confirmas que es un cargo recurrente. Si luego sube el
   precio, verás un aviso (**Entendido** lo quita).
@@ -281,7 +285,7 @@ traducen.
 | Problema | Qué hacer |
 |---|---|
 | `uv: command not found` | Instala uv: [instalación](installation.es.md). |
-| El navegador no muestra nada | Abre `http://localhost:8501` o la dirección de la terminal. |
+| El navegador no muestra nada | Abre `http://localhost:8501`. Si ese puerto estaba ocupado al arrancar Fiskal, prueba con `8502` en adelante. Si cerraste la pestaña y no la encuentras, pulsa `Ctrl+C` en la terminal y arranca Fiskal otra vez. |
 | Subida rechazada o error al importar | Usa el archivo original de Openbank. No lo vuelvas a guardar. |
 | «añade movimientos a los meses cerrados» | **Cierre de mes** → **Reabrir mes**, importa y vuelve a cerrar. |
 | «Crea una cuenta arriba…» | Crea primero una cuenta (sección 3). |
