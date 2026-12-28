@@ -2,14 +2,30 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
+from streamlit.testing.v1 import AppTest
 
 from fiskal.db.base import Base
 from fiskal.db.engine import make_engine
 from fiskal.ui.session import _session_factory
+
+# Streamlit's 3 s default is too tight for the first page run on a slow CI
+# runner, which also imports the UI's dependencies under coverage.
+APP_TEST_TIMEOUT_SECONDS = 30
+
+
+@pytest.fixture(autouse=True)
+def _app_test_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give every AppTest script run a timeout that only catches real hangs."""
+    for name in ("from_file", "from_function"):
+        factory = partial(
+            getattr(AppTest, name), default_timeout=APP_TEST_TIMEOUT_SECONDS
+        )
+        monkeypatch.setattr(AppTest, name, staticmethod(factory))
 
 
 @pytest.fixture

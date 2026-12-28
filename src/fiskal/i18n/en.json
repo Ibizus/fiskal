@@ -489,6 +489,7 @@
   "transactions.total_expenses": "Expenses",
   "transactions.total_income": "Income",
   "transactions.total_movements": "Movements",
+  "transactions.total_refunds": "Refunds",
   "transactions.type": "Type",
   "transactions.validated_warning": "Warning: this movement is already validated. Changing its classification changes your reports. No rule and no other movement is changed.",
   "type.expense": "Expense",

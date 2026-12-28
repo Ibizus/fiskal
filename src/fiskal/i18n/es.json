@@ -489,6 +489,7 @@
   "transactions.total_expenses": "Gastos",
   "transactions.total_income": "Ingresos",
   "transactions.total_movements": "Movimientos",
+  "transactions.total_refunds": "Reembolsos",
   "transactions.type": "Tipo",
   "transactions.validated_warning": "Atención: este movimiento ya está validado. Cambiar su clasificación cambia tus informes. No se modifica ninguna regla ni ningún otro movimiento.",
   "type.expense": "Gasto",

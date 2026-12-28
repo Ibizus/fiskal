@@ -23,11 +23,6 @@ _INCOME_EXPENSE_TYPES = (
     TransactionType.REFUND.value,
 )
 
-_EXPENSE_TYPES = (
-    TransactionType.EXPENSE.value,
-    TransactionType.REFUND.value,
-)
-
 DATE_SHORTCUTS = ("this_month", "last_month", "this_year", "last_year")
 
 
@@ -197,11 +192,12 @@ class TransactionTotals:
     count: int
     income_minor: int
     expense_minor: int
+    refund_minor: int
 
     @property
     def balance_minor(self) -> int:
-        """Income plus expenses (the signed net of counted movements)."""
-        return self.income_minor + self.expense_minor
+        """Income plus refunds plus expenses (the signed net of counted movements)."""
+        return self.income_minor + self.refund_minor + self.expense_minor
 
 
 def transaction_totals(
@@ -211,8 +207,8 @@ def transaction_totals(
 
     Unlike :func:`list_transactions`, this query is not capped at a display
     limit, so ``count`` covers the whole filtered set. Income is the sum of
-    ``income`` movements; expenses are the sum of ``expense`` movements net of
-    ``refund`` movements; balance is income plus expenses.
+    ``income`` movements, refunds the sum of ``refund`` movements and expenses
+    the gross sum of ``expense`` movements; balance is the sum of the three.
     """
     filters = filters or TransactionFilter()
     statement = _apply_filters(select(Transaction), filters)
@@ -232,7 +228,19 @@ def transaction_totals(
         func.sum(
             case(
                 (
-                    Transaction.transaction_type.in_(_EXPENSE_TYPES),
+                    Transaction.transaction_type == TransactionType.EXPENSE.value,
+                    Transaction.amount_minor,
+                ),
+                else_=0,
+            )
+        ),
+        0,
+    )
+    refund = func.coalesce(
+        func.sum(
+            case(
+                (
+                    Transaction.transaction_type == TransactionType.REFUND.value,
                     Transaction.amount_minor,
                 ),
                 else_=0,
@@ -241,10 +249,13 @@ def transaction_totals(
         0,
     )
     row = session.execute(
-        statement.with_only_columns(func.count(), income, expense)
+        statement.with_only_columns(func.count(), income, expense, refund)
     ).one()
     return TransactionTotals(
-        count=int(row[0]), income_minor=int(row[1]), expense_minor=int(row[2])
+        count=int(row[0]),
+        income_minor=int(row[1]),
+        expense_minor=int(row[2]),
+        refund_minor=int(row[3]),
     )
 
 

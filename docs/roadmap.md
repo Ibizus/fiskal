@@ -37,9 +37,9 @@ keep transactions, and report by category and cost center.
    edit, delete after confirmation) and recurring templates managed from
    Settings (create, edit, deactivate, reactivate; generated monthly
    movements are caught up idempotently when the app opens). The page shows
-   totals (number of movements, income, expenses and balance) for the whole
-   filtered result. Cost centers and categories have an optional description
-   editable in Settings.
+   totals (number of movements, income, refunds, expenses and balance) for the
+   whole filtered result. Cost centers and categories have an optional
+   description editable in Settings.
    Follow-ups: CSV export, applying the same filters to the reports once they
    exist, per-language names for items the owner creates, subcategories,
    variable-amount templates, automatic duplicate detection between templates
