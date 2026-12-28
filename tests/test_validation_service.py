@@ -13,6 +13,7 @@ from fiskal.classification import (
     confirm_pair,
     create_rule_from_correction,
     list_pending_transactions,
+    list_rules,
     reclassify_pending,
     validate_transaction,
 )
@@ -113,6 +114,7 @@ def test_validate_transaction_person_keeps_manual_origin(session: Session) -> No
         category_id=food.id,
         cost_center_id=None,
         person_id=grace.id,
+        acknowledged_validated=True,
     )
 
     session.refresh(txn)
@@ -141,7 +143,7 @@ def test_validate_transaction_rejects_incompatible_category_kind(
 
 
 def test_validate_transaction_rejects_already_validated(session: Session) -> None:
-    """A validated row cannot be validated again."""
+    """A validated row is not changed without an acknowledgement."""
     account = _account(session)
     food = _category(session, key="category.food")
     txn = _transaction(
@@ -161,6 +163,45 @@ def test_validate_transaction_rejects_already_validated(session: Session) -> Non
             cost_center_id=None,
             person_id=None,
         )
+
+
+def test_acknowledged_reclassification_changes_only_that_row(
+    session: Session,
+) -> None:
+    """An acknowledged change leaves rules and other movements as they were."""
+    account = _account(session)
+    food = _category(session, key="category.food")
+    other = _category(session, key="category.other")
+    cost_center = _cost_center(session)
+    rows = [
+        _transaction(
+            session,
+            account=account,
+            status=TransactionStatus.VALIDATED,
+            category=food,
+        )
+        for _ in range(2)
+    ]
+
+    validate_transaction(
+        session,
+        rows[0].id,
+        transaction_type=TransactionType.EXPENSE,
+        category_id=other.id,
+        cost_center_id=cost_center.id,
+        person_id=None,
+        acknowledged_validated=True,
+    )
+
+    for row in rows:
+        session.refresh(row)
+    assert rows[0].category_id == other.id
+    assert rows[0].cost_center_id == cost_center.id
+    assert rows[0].status == TransactionStatus.VALIDATED.value
+    assert rows[0].origin == ClassificationOrigin.MANUAL.value
+    assert rows[1].category_id == food.id
+    assert rows[1].cost_center_id is None
+    assert list_rules(session) == []
 
 
 def test_validate_transaction_rejects_internal_transfer(session: Session) -> None:
@@ -245,6 +286,7 @@ def test_create_rule_from_correction_places_rule_and_validates(
         category_id=misc.id,
         cost_center_id=None,
         person_id=None,
+        acknowledged_validated=True,
     )
     session.refresh(txn)
     assert txn.status == TransactionStatus.VALIDATED.value

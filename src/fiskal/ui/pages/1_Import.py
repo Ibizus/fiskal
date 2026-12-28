@@ -271,6 +271,7 @@ def main() -> None:
     apply_profile_language()
     st.set_page_config(page_title=translate("nav.import"), page_icon="📥")
     st.header(translate("nav.import"))
+    st.caption(translate("import.intro"))
     show_flashes()
     with open_session() as session:
         _render_import(session)
