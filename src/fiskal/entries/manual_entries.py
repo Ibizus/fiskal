@@ -66,7 +66,7 @@ def is_fully_editable(txn: Transaction) -> bool:
     """Return whether ``txn`` is a manual or template-generated entry.
 
     Imported transactions are not fully editable; only their classification
-    and note may be changed through the validation queue (ADR 0007).
+    and note may be changed (ADR 0007).
     """
     return txn.is_manual
 
