@@ -18,7 +18,8 @@ Design decisions (all derived from the observed format, never guessed):
   end date is the booking date: it becomes ``operation_date`` and drives the
   output order. The start date (``Fecha de inicio``) is kept as ``value_date``
   for completeness and as the pairing-window anchor. Rows are output newest
-  first (booking date descending), matching the Openbank adapter.
+  first (booking date descending), matching the Openbank adapter. Rows booked
+  in the same second are ordered by chaining their running balance.
 
 - **Fees.** ``Comisión`` is an extra cost, almost always ``0.00``. When it is
   not zero it is folded into the row's amount as an extra outflow:
@@ -31,8 +32,9 @@ Design decisions (all derived from the observed format, never guessed):
   ``refund`` so it nets against its category instead of counting as income.
   ``Recargas`` (top-ups) arrive from another account of the user and stay a
   plain positive inflow: the existing internal-transfer pairing proposes them
-  against the matching card charge in the other account, which is what marks
-  them ``internal_transfer`` and excludes them from income and expense totals.
+  against the matching card charge in the other account, and confirming the
+  pair marks them ``internal_transfer`` and excludes them from income and
+  expense totals. An unpaired top-up stays income.
   ``Transferir`` keeps its sign (incoming or outgoing transfer); card payments
   and cash withdrawals are expenses. An unknown ``Tipo`` is never guessed: the
   row is skipped and reported.
@@ -56,8 +58,10 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import groupby
 from typing import ClassVar, Final
 
 from fiskal.domain.enums import TransactionType
@@ -66,6 +70,7 @@ from fiskal.importers.base import (
     Importer,
     ImporterError,
     ParsedStatement,
+    ParserWarning,
     build_identity_key,
     mask_card_numbers,
 )
@@ -187,6 +192,77 @@ class _ParsedRow:
     balance_minor: int
     transaction_type: TransactionType | None
 
+    @property
+    def opening_minor(self) -> int:
+        """Return the running balance just before this movement."""
+        return self.balance_minor - self.amount_minor
+
+
+def _find_opening(rows: list[_ParsedRow]) -> int | None:
+    """Return the balance ``rows`` start from, or ``None`` if they net to zero.
+
+    In a coherent chain every opening balance is another row's closing balance
+    except the first one, so the unmatched opening is the start.
+    """
+    unmatched = Counter(row.opening_minor for row in rows)
+    unmatched.subtract(row.balance_minor for row in rows)
+    return next((balance for balance, count in unmatched.items() if count > 0), None)
+
+
+def _chain_newest_first(
+    rows: list[_ParsedRow], opening: int | None
+) -> list[_ParsedRow]:
+    """Order same-second rows so each one starts from the previous balance.
+
+    Balances can repeat inside the group (a charge and its refund), so this
+    walks an Eulerian trail, balances being nodes and rows edges, instead of
+    taking the first match. The trail completes from its end, hence the
+    newest-first result. Rows no chain reaches are kept as the newest.
+    """
+    by_opening: dict[int, list[_ParsedRow]] = {}
+    for row in rows:
+        by_opening.setdefault(row.opening_minor, []).append(row)
+    if opening not in by_opening:
+        opening = _find_opening(rows)
+    if opening is None:
+        opening = rows[0].opening_minor
+
+    chained: list[_ParsedRow] = []
+    path: list[_ParsedRow] = []
+    balance = opening
+    while True:
+        if by_opening.get(balance):
+            path.append(by_opening[balance].pop())
+            balance = path[-1].balance_minor
+        elif path:
+            chained.append(path.pop())
+            balance = path[-1].balance_minor if path else opening
+        else:
+            break
+    unreached = [row for group in by_opening.values() for row in group]
+    return unreached + chained
+
+
+def _order_newest_first(rows: list[_ParsedRow]) -> list[_ParsedRow]:
+    """Order rows by booking time, then by running balance, newest first."""
+    groups = [
+        list(group)
+        for _, group in groupby(
+            sorted(rows, key=lambda row: row.booking), key=lambda row: row.booking
+        )
+    ]
+    # Groups that net to zero before the first one that does not all start
+    # from that one's opening balance.
+    openings = (_find_opening(group) for group in groups)
+    balance = next((opening for opening in openings if opening is not None), None)
+    ordered: list[_ParsedRow] = []
+    for group in groups:
+        chained = _chain_newest_first(group, balance)
+        balance = chained[0].balance_minor
+        ordered.extend(reversed(chained))
+    ordered.reverse()
+    return ordered
+
 
 class RevolutImporter(Importer):
     """Parse a Revolut CSV statement into neutral transactions."""
@@ -220,7 +296,13 @@ class RevolutImporter(Importer):
                 "errors.import.unsupported_revolut",
             ) from exc
 
-        rows = list(csv.reader(io.StringIO(text)))
+        try:
+            rows = list(csv.reader(io.StringIO(text, newline="")))
+        except csv.Error as exc:
+            raise ImporterError(
+                "Unsupported file: the content is not a readable CSV document.",
+                "errors.import.unsupported_revolut",
+            ) from exc
         self._check_header(rows)
 
         parsed_rows: list[_ParsedRow] = []
@@ -253,25 +335,21 @@ class RevolutImporter(Importer):
                 continue
             parsed_rows.append(self._build_row(cells, tipo))
 
-        parsed_rows.sort(key=lambda row: row.booking, reverse=True)
-        transactions = tuple(self._build_transaction(row) for row in parsed_rows)
+        transactions = tuple(
+            self._build_transaction(row) for row in _order_newest_first(parsed_rows)
+        )
 
-        warnings: list[str] = []
-        if skipped_state:
-            warnings.append(
-                f"skipped {skipped_state} row(s) whose state is not completed"
-            )
-        if skipped_product:
-            warnings.append(
-                f"skipped {skipped_product} row(s) whose product is not current"
-            )
-        if skipped_type:
-            warnings.append(f"skipped {skipped_type} row(s) with an unrecognized type")
+        skipped = (
+            ParserWarning("import.warning.skipped_state", skipped_state),
+            ParserWarning("import.warning.skipped_product", skipped_product),
+            ParserWarning("import.warning.skipped_type", skipped_type),
+        )
 
         return ParsedStatement(
             account_hint=None,
             transactions=transactions,
-            warnings=tuple(warnings),
+            warnings=tuple(warning for warning in skipped if warning.count),
+            currency_code=_CURRENCY,
         )
 
     @staticmethod

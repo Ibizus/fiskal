@@ -107,8 +107,17 @@ deactivated either.
 The **Import summary** shows what was added. Read **Warnings** if any appear.
 **Still pending** is what you must review next. Importing a file twice is safe;
 nothing is duplicated. For Revolut, rows in a currency other than EUR reject
-the file; rows that are not completed, whose product is not the usual one, or
-whose type is not recognized are skipped and reported as warnings.
+the file, and the account must be in EUR too; rows that are not completed, whose
+product is not the usual one, or whose type is not recognized are skipped and
+reported as warnings.
+
+A Revolut top-up counts as income until you import the account that paid for it
+and confirm the pair in **Validate**; then it is an internal transfer. A top-up
+with a fee may not be proposed as a pair, because the fee changes its amount and
+it no longer matches the card charge.
+
+A Revolut card refund is imported with the refund type, but your history or a
+rule can replace that type. If so, correct the **Type** by hand in **Validate**.
 
 To undo: **Revert an import** → choose it. You see how many movements will be
 deleted, how many are already validated and how many are paired as internal

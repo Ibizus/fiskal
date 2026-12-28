@@ -10,6 +10,7 @@ from fiskal.importers import (
     ImporterError,
     ImportRevertError,
     OpenbankImporter,
+    ParserWarning,
     RevertImpact,
     RevolutImporter,
     import_statement,
@@ -63,6 +64,12 @@ def _import_label(import_row: object) -> str:
     return str(file_name)
 
 
+def _warning_text(warning: str | ParserWarning) -> str:
+    if isinstance(warning, ParserWarning):
+        return translate(warning.key).format(count=warning.count)
+    return warning
+
+
 def _render_summary(summary: ImportSummary) -> None:
     st.subheader(translate("import.summary_title"))
     st.success(translate("import.success").format(new=summary.new_count))
@@ -89,7 +96,7 @@ def _render_summary(summary: ImportSummary) -> None:
     if summary.warnings:
         st.subheader(translate("import.warnings"))
         for warning in summary.warnings:
-            st.write(f"- {warning}")
+            st.write(f"- {_warning_text(warning)}")
 
 
 def _render_new_holder(session: Session) -> None:

@@ -111,8 +111,18 @@ por defecto de una cuenta activa.
 El **Resumen de la importación** muestra lo añadido. Lee los **Avisos** si
 salen. **Aún pendientes** es lo que debes revisar ahora. Importar un archivo
 dos veces es seguro; nada se duplica. En Revolut, las filas en una moneda
-distinta del EUR rechazan el archivo; las filas no completadas, con un producto
-distinto del habitual o con un tipo no reconocido se omiten y se avisan.
+distinta del EUR rechazan el archivo, y la cuenta también debe estar en EUR; las
+filas no completadas, con un producto distinto del habitual o con un tipo no
+reconocido se omiten y se avisan.
+
+Una recarga de Revolut cuenta como ingreso hasta que importas la cuenta que la
+pagó y confirmas el par en **Validar**; entonces es una transferencia interna.
+Una recarga con comisión puede no proponerse como par, porque la comisión cambia
+su importe y ya no coincide con el cargo de la tarjeta.
+
+Un reembolso de tarjeta de Revolut se importa con el tipo reembolso, pero tu
+historial o una regla pueden cambiar ese tipo. Si ocurre, corrige el **Tipo** a
+mano en **Validar**.
 
 Para deshacer: **Revertir una importación** → elígela. Verás cuántos
 movimientos se borrarán, cuántos ya están validados y cuántos están emparejados

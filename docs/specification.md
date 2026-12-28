@@ -265,7 +265,8 @@ decimal, with a Spanish header row (`Tipo`, `Producto`, `Fecha de inicio`,
   (`amount = importe - comisión`), so the movement keeps a single cash-effective
   amount and the running balance keeps chaining.
 - Ordering: the file order is arbitrary; rows are emitted in booking date order,
-  newest first.
+  newest first. Rows booked in the same second are ordered by chaining their
+  running balance.
 - Account selection: the statement has no account identifier, so the account
   hint is `None` and the user picks the account. Identity uses the same fields
   as Openbank (operation date, value date, masked description, amount, balance)
@@ -273,12 +274,15 @@ decimal, with a Spanish header row (`Tipo`, `Producto`, `Fecha de inicio`,
 - Movement kinds: `Pago con tarjeta` and `Cajero` are expenses, `Transferir`
   keeps its sign, `Recargas` stays a positive inflow so the internal-transfer
   pairing proposes it against the card charge in the other account, and
-  `Reembolso de tarjeta` is marked `refund` so it nets against its category.
+  `Reembolso de tarjeta` is marked `refund` so it nets against its category. A
+  top-up is an internal transfer only once its pair is confirmed; until then it
+  is income. A top-up with a non-zero fee may not pair automatically, because
+  the folded amount differs from the card charge.
   An unknown `Tipo` is reported and the row is skipped, never guessed.
 - Unobserved values: a row whose `Divisa` is not `EUR` rejects the file (accounts
-  are single-currency); a row whose `State` is not `COMPLETADO` or whose
-  `Producto` is not `Actual` is skipped and reported rather than imported
-  silently.
+  are single-currency), and so does choosing an account in another currency; a
+  row whose `State` is not `COMPLETADO` or whose `Producto` is not `Actual` is
+  skipped and reported rather than imported silently.
 
 ### Import summary
 

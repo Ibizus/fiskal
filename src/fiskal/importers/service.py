@@ -37,6 +37,7 @@ from fiskal.importers.base import (
     ImportResult,
     ImportSummary,
     NearDuplicate,
+    ParserWarning,
     build_match_key,
     field_values,
 )
@@ -117,6 +118,14 @@ def import_statement(
         )
 
     parsed = importer.parse(content)
+    if parsed.currency_code not in (None, account.currency_code):
+        raise ImporterError(
+            f"the statement is in {parsed.currency_code} but the account is in "
+            f"{account.currency_code}",
+            "errors.import.account_currency_mismatch",
+            statement_currency=parsed.currency_code,
+            account_currency=account.currency_code,
+        )
     transactions = parsed.transactions
     file_hash = hashlib.sha256(content).hexdigest()
 
@@ -138,7 +147,7 @@ def import_statement(
 
     new_transactions: list[ImportedTransaction] = []
     duplicate_count = 0
-    warnings: list[str] = list(parsed.warnings)
+    warnings: list[str | ParserWarning] = list(parsed.warnings)
     near_duplicates: list[NearDuplicate] = []
 
     for txn in transactions:
@@ -232,7 +241,7 @@ def import_statement(
 def _check_continuity(
     existing: list[Transaction],
     transactions: tuple[ImportedTransaction, ...],
-    warnings: list[str],
+    warnings: list[str | ParserWarning],
 ) -> bool:
     """Check running balances and loaded-history continuity; return True if OK.
 

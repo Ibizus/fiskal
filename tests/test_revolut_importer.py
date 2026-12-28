@@ -7,8 +7,10 @@ amount, date and card digit is invented.
 
 from __future__ import annotations
 
+import csv
 from dataclasses import replace
 from datetime import date, datetime
+from itertools import permutations
 from uuid import uuid4
 
 import pytest
@@ -21,8 +23,10 @@ from fiskal.db.base import Base
 from fiskal.db.engine import make_engine
 from fiskal.db.models import Account, Import, Transaction
 from fiskal.domain.enums import TransactionStatus, TransactionType
+from fiskal.i18n import translate
 from fiskal.importers import (
     ImporterError,
+    ParserWarning,
     RevolutImporter,
     import_statement,
 )
@@ -33,7 +37,9 @@ from fiskal.importers.revolut import (
     parse_datetime,
 )
 from tests.support.revolut_synthetic import (
+    RevolutRow,
     build_statement_csv,
+    money,
     sample_rows,
     sample_rows_chronological,
     statement_bytes,
@@ -248,7 +254,7 @@ def test_parse_skips_non_completed_state_rows() -> None:
     parsed = RevolutImporter().parse(statement_bytes(rows))
 
     assert len(parsed.transactions) == _SKIPPED_ROW_COUNT
-    assert any("state is not completed" in warning for warning in parsed.warnings)
+    assert parsed.warnings == (ParserWarning("import.warning.skipped_state", 1),)
 
 
 def test_parse_skips_non_actual_product_rows() -> None:
@@ -258,7 +264,7 @@ def test_parse_skips_non_actual_product_rows() -> None:
     parsed = RevolutImporter().parse(statement_bytes(rows))
 
     assert len(parsed.transactions) == _SKIPPED_ROW_COUNT
-    assert any("product is not current" in warning for warning in parsed.warnings)
+    assert parsed.warnings == (ParserWarning("import.warning.skipped_product", 1),)
 
 
 def test_parse_skips_unknown_tipo_rows() -> None:
@@ -268,7 +274,7 @@ def test_parse_skips_unknown_tipo_rows() -> None:
     parsed = RevolutImporter().parse(statement_bytes(rows))
 
     assert len(parsed.transactions) == _SKIPPED_ROW_COUNT
-    assert any("unrecognized type" in warning for warning in parsed.warnings)
+    assert parsed.warnings == (ParserWarning("import.warning.skipped_type", 1),)
 
 
 def test_parser_warnings_reach_the_import_summary(session, account) -> None:
@@ -278,7 +284,105 @@ def test_parser_warnings_reach_the_import_summary(session, account) -> None:
     result = import_statement(
         session, RevolutImporter(), account, "revolut.csv", statement_bytes(rows)
     )
-    assert any("unrecognized type" in warning for warning in result.summary.warnings)
+    assert ParserWarning("import.warning.skipped_type", 1) in result.summary.warnings
+
+
+def _tied_rows(*movements: tuple[int, int, int]) -> list[RevolutRow]:
+    """Build rows from (second, amount, balance) triples in minor units."""
+    rows = []
+    for second, amount, balance in movements:
+        booked = f"2024-03-01 10:15:{second:02d}"
+        rows.append(
+            replace(
+                sample_rows()[0],
+                fecha_inicio=booked,
+                fecha_finalizacion=booked,
+                importe=money(amount),
+                saldo=money(balance),
+            )
+        )
+    return rows
+
+
+@pytest.mark.parametrize(
+    "movements",
+    [
+        pytest.param(
+            [(0, -1_000, 9_000), (0, -1_000, 8_000), (1, -500, 7_500)],
+            id="oldest-end",
+        ),
+        pytest.param(
+            [(0, -500, 9_500), (1, -1_000, 8_500), (1, 200, 8_700)],
+            id="newest-end",
+        ),
+        pytest.param(
+            [(0, -1_000, 9_000), (0, 1_000, 10_000), (0, -2_000, 8_000)],
+            id="repeated-balance",
+        ),
+        pytest.param(
+            [(0, -1_000, 9_000), (0, 1_000, 10_000), (1, -2_000, 8_000)],
+            id="oldest-group-nets-to-zero",
+        ),
+    ],
+)
+def test_same_second_rows_chain_in_any_file_order(session, account, movements) -> None:
+    """Rows booked in the same second stay coherent whatever the file order."""
+    for rows in permutations(_tied_rows(*movements)):
+        parsed = RevolutImporter().parse(statement_bytes(list(rows)))
+        balances = [txn.balance_minor for txn in parsed.transactions]
+        assert balances == [balance for _, _, balance in reversed(movements)]
+
+    result = import_statement(
+        session,
+        RevolutImporter(),
+        account,
+        "revolut.csv",
+        statement_bytes(_tied_rows(*movements)),
+    )
+    assert result.summary.warnings == ()
+    assert session.get(Import, result.import_id).continuity_ok is True
+
+
+def test_parse_keeps_same_second_rows_that_do_not_chain() -> None:
+    """Rows whose balances never connect are all kept."""
+    rows = _tied_rows((0, -1_000, 9_000), (0, -100, 5_000), (0, -100, 3_000))
+    parsed = RevolutImporter().parse(statement_bytes(rows))
+    assert sorted(txn.balance_minor for txn in parsed.transactions) == [
+        3_000,
+        5_000,
+        9_000,
+    ]
+
+
+def test_parse_accepts_bare_carriage_returns() -> None:
+    """Old-style line endings do not break the CSV reader."""
+    text = build_statement_csv(sample_rows()).replace("\r\n", "\r")
+    parsed = RevolutImporter().parse(text.encode("utf-8"))
+    assert len(parsed.transactions) == _SAMPLE_ROW_COUNT
+
+
+def test_parse_rejects_unreadable_csv() -> None:
+    """A file the CSV reader refuses is reported as unsupported."""
+    with pytest.raises(ImporterError) as exc:
+        RevolutImporter().parse(b"x" * (csv.field_size_limit() + 1))
+    assert exc.value.key == "errors.import.unsupported_revolut"
+
+
+def test_import_rejects_account_in_another_currency(session) -> None:
+    """An EUR statement is never stored in an account of another currency."""
+    dollars = Account(name="Dollars", currency_code="USD")
+    session.add(dollars)
+    session.commit()
+    with pytest.raises(ImporterError) as exc:
+        import_statement(
+            session, RevolutImporter(), dollars, "revolut.csv", _sample_bytes()
+        )
+    assert exc.value.key == "errors.import.account_currency_mismatch"
+    assert translate(exc.value.key, "en").format(**exc.value.params) == (
+        "This statement is in EUR, but the account is in USD. Choose an account in EUR."
+    )
+    assert session.query(Transaction).count() == 0
+    assert session.query(Import).count() == 0
 
 
 # --- Import service tests ----------------------------------------------------
@@ -309,7 +413,7 @@ def test_import_persists_movements(session, account) -> None:
     )
     assert fee_row.amount_minor == _FEE_ROW_AMOUNT_MINOR
 
-    # A card refund is already marked refund; a top-up stays income and pairable.
+    # A card refund is already marked refund; an unpaired top-up stays income.
     refund = next(
         txn
         for txn in stored
