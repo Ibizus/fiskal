@@ -119,6 +119,7 @@
   "errors.pairing.not_paired": "These movements are not paired with each other.",
   "errors.pairing.same_account": "Two movements of the same account cannot be paired.",
   "errors.person.missing": "This person does not exist.",
+  "errors.rule.amount_direction": "The amount bounds contradict the rule's direction: expenses are negative, income and refunds are zero or positive.",
   "errors.rule.amount_range": "The minimum amount must not exceed the maximum.",
   "errors.rule.day_maximum_bounds": "The last day of the month must be between {min} and {max}.",
   "errors.rule.day_minimum_bounds": "The first day of the month must be between {min} and {max}.",

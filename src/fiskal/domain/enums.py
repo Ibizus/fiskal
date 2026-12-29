@@ -98,3 +98,16 @@ class GroupDirection(StrEnum):
 
     INCOME = "income"
     EXPENSE = "expense"
+
+
+class RuleDirection(StrEnum):
+    """The amount sign a rule matches, derived from its transaction type.
+
+    ``INFLOW`` means the rule only matches non-negative amounts, ``OUTFLOW``
+    only negative amounts, and ``BOTH`` (savings and investments) has no
+    direction restriction.
+    """
+
+    INFLOW = "inflow"
+    OUTFLOW = "outflow"
+    BOTH = "both"

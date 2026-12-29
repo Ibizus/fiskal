@@ -288,3 +288,67 @@ def test_reclassify_pending_restores_imported_type(session: Session) -> None:
     session.refresh(txn)
     assert txn.transaction_type == TransactionType.REFUND.value
     assert txn.category_id is None
+
+
+def test_refund_rule_does_not_match_outflow(session: Session) -> None:
+    """A refund rule only matches inflows, never a later purchase."""
+    account = _account(session)
+    category = _category(session)
+    _rule(session, category=category, transaction_type="refund")
+    txn = _transaction(session, account=account, amount_minor=-1000)
+
+    classify_pending(session)
+
+    session.refresh(txn)
+    assert txn.category_id is None
+    assert txn.origin == ClassificationOrigin.MANUAL.value
+
+
+def test_expense_rule_does_not_match_inflow(session: Session) -> None:
+    """An expense rule only matches outflows, never an incoming amount."""
+    account = _account(session)
+    category = _category(session)
+    _rule(session, category=category, transaction_type="expense")
+    txn = _transaction(session, account=account, amount_minor=1000)
+
+    classify_pending(session)
+
+    session.refresh(txn)
+    assert txn.category_id is None
+    assert txn.origin == ClassificationOrigin.MANUAL.value
+
+
+def test_unscoped_opposite_direction_rules_coexist(session: Session) -> None:
+    """Expense and refund rules for one merchant each classify their own sign."""
+    account = _account(session)
+    expense_category = _category(session, key="category.food")
+    refund_category = _category(session, key="category.shopping")
+    _rule(
+        session,
+        priority=1,
+        pattern="grocery",
+        category=expense_category,
+        transaction_type="expense",
+    )
+    _rule(
+        session,
+        priority=1,
+        pattern="grocery",
+        category=refund_category,
+        transaction_type="refund",
+    )
+    outflow = _transaction(
+        session, account=account, description="grocery store", amount_minor=-1000
+    )
+    inflow = _transaction(
+        session, account=account, description="grocery store", amount_minor=1000
+    )
+
+    classify_pending(session)
+
+    session.refresh(outflow)
+    session.refresh(inflow)
+    assert outflow.category_id == expense_category.id
+    assert outflow.transaction_type == TransactionType.EXPENSE.value
+    assert inflow.category_id == refund_category.id
+    assert inflow.transaction_type == TransactionType.REFUND.value

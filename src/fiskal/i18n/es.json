@@ -119,6 +119,7 @@
   "errors.pairing.not_paired": "Estos movimientos no están emparejados entre sí.",
   "errors.pairing.same_account": "No se pueden emparejar dos movimientos de la misma cuenta.",
   "errors.person.missing": "Esta persona no existe.",
+  "errors.rule.amount_direction": "Los límites de importe contradicen la dirección de la regla: los gastos son negativos y los ingresos y reembolsos son cero o positivos.",
   "errors.rule.amount_range": "El importe mínimo no puede superar al máximo.",
   "errors.rule.day_maximum_bounds": "El último día del mes debe estar entre {min} y {max}.",
   "errors.rule.day_minimum_bounds": "El primer día del mes debe estar entre {min} y {max}.",

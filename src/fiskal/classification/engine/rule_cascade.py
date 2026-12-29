@@ -25,7 +25,11 @@ from fiskal.domain.enums import (
     RuleOrigin,
     TransactionStatus,
 )
-from fiskal.domain.rule_matching import RuleCondition, condition_matches
+from fiskal.domain.rule_matching import (
+    RuleCondition,
+    condition_matches,
+    direction_for_type,
+)
 
 
 def _rule_sort_key(rule: Rule) -> tuple[int, int, str]:
@@ -60,6 +64,7 @@ def rule_to_condition(rule: Rule) -> RuleCondition:
         amount_max_minor=rule.amount_max_minor,
         day_of_month_min=rule.day_of_month_min,
         day_of_month_max=rule.day_of_month_max,
+        direction=direction_for_type(rule.transaction_type),
     )
 
 

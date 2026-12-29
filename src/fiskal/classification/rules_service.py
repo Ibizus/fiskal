@@ -44,6 +44,7 @@ from fiskal.domain.rule_matching import (
     RuleCollision,
     RuleCondition,
     RuleValidationError,
+    direction_for_type,
     find_collisions,
     validate_condition,
 )
@@ -139,6 +140,7 @@ def _validate_rule_input(
             amount_max_minor=spec.amount_max_minor,
             day_of_month_min=spec.day_of_month_min,
             day_of_month_max=spec.day_of_month_max,
+            direction=direction_for_type(type_enum),
         )
     )
 

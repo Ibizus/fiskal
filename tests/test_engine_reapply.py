@@ -136,3 +136,32 @@ def test_reapply_validated_assigns_person(session: Session) -> None:
     apply_reapply_validated(session, changes)
     session.refresh(txn)
     assert txn.person_id == person.id
+
+
+def test_reapply_does_not_change_outflow_for_refund_rule(
+    session: Session,
+) -> None:
+    """A refund rule never reapplies over a validated outflow."""
+    account = _account(session)
+    food = _category(session, key="category.food")
+    refund_category = _category(session, key="category.shopping")
+    _rule(session, category=refund_category, transaction_type="refund")
+    txn = _transaction(
+        session,
+        account=account,
+        description="grocery store",
+        status=TransactionStatus.VALIDATED,
+        category=food,
+        origin=ClassificationOrigin.MANUAL,
+        transaction_type=TransactionType.EXPENSE,
+        amount_minor=-1000,
+    )
+
+    changes = preview_reapply_validated(session)
+    apply_reapply_validated(session, changes)
+
+    session.refresh(txn)
+    assert changes == []
+    assert txn.category_id == food.id
+    assert txn.origin == ClassificationOrigin.MANUAL.value
+    assert txn.rule_id is None
