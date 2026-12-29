@@ -2,9 +2,10 @@
 
 Rules match only normalized fields: the lowercased normalized description and
 the extracted counterparty. They never match raw bank text, and a ``contains``
-condition never relies on the end of a description. Amount and day-of-month
-ranges narrow a match; regular expressions are an optional advanced mode that
-is validated when a rule is saved.
+condition never relies on the end of a description. A rule matches only
+amounts of its own direction, see ``direction_for_type``; amount and
+day-of-month ranges narrow a match further. Regular expressions are
+an optional advanced mode that is validated when a rule is saved.
 """
 
 from __future__ import annotations
