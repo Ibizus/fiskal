@@ -89,7 +89,9 @@ _Avoid_: Bank kind, raw type, direction.
 
 **Rule**:
 A configurable condition that assigns type, cost center, category and
-optionally a holder to a transaction automatically.
+optionally a holder to a transaction automatically. A rule matches only
+movements of its own direction, derived from its type; see the classification
+cascade in [`docs/specification.md`](docs/specification.md).
 _Avoid_: Filter, automation.
 
 **Rule precedence**:

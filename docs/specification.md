@@ -352,7 +352,11 @@ loaded, under 5% of a month's transactions reach the manual queue.
    classification and the transaction stays in the queue. A transaction in an
    open internal-transfer proposal is classified but not validated. Conditions: "contains" on the normalized description/counterparty,
    optional amount range, optional day-of-month range. Regular expressions are
-   an optional advanced mode.
+   an optional advanced mode. A rule matches only movements of its own
+   direction, derived from its type: expenses match outflows (negative
+   amounts), income and refunds match inflows (zero or positive amounts), and
+   savings and investments have no direction restriction. Amount bounds only
+   narrow a match further.
 4. History: if the same normalized counterparty was always validated one way,
    propose it; if it had several, queue it with the most frequent one
    preselected. History only learns between movements of the same direction, by
@@ -373,18 +377,23 @@ loaded, under 5% of a month's transactions reach the manual queue.
    shown, whether or not they were changed); on correction the app offers
    "create rule" with an editable proposed pattern. Creating the rule validates
    the corrected transaction by hand and then every other pending transaction
-   the rule matches; the app reports how many.
+   the rule matches; the app reports how many. When the chosen type does not
+   match the transaction's direction, the transaction is validated but no rule
+   is created, and the app says so. By-concept groups behave the same way.
 
 Cross-cutting business rules:
 
 - **Rule precedence**: rules created from the validation queue always beat seed
   rules. Within each group, an editable numeric priority decides; first match
-  wins. The rule editor warns when a new rule collides with another.
+  wins. The rule editor warns when a new rule collides with another; two rules
+  of opposite directions never collide.
 - **Correcting a classified transaction**: correcting a transaction that a rule
   classified offers a new, more specific rule above it. A rule is never
   modified silently. Rule changes reclassify pending transactions and the
   transactions a user rule validated automatically (they follow the rule: they
-  return to the queue when it no longer matches); transactions validated by
+  return to the queue when it no longer matches, except that a transaction the
+  rule had already validated is kept when only the rule's direction excludes
+  it); transactions validated by
   hand never change on their own. The owner can reclassify any validated,
   unpaired transaction in an open month after confirming a warning. That changes
   only that transaction, which becomes a manual classification: no rule is
@@ -629,7 +638,8 @@ thousands of rows. The mode is an alternative view of the Validate page.
   By default an owner rule is created from the same decision, with the
   normalized description as an editable ``contains`` pattern (it must stay part
   of the description) and an amount bound that keeps it on the group's side of
-  the books; it sets category and cost center but never a person. The group's
+  the books, as its type's direction also does. The rule sets category and cost
+  center but never a person. The group's
   rows are then validated by that rule, as any owner rule validates the rows it
   matches, so they follow later edits of the rule. When the group sets a person
   (a manual attribution that survives reclassification), its rows are validated

@@ -30,6 +30,7 @@ from fiskal.classification.engine.reapply import (
 )
 from fiskal.classification.engine.rule_cascade import (
     apply_rules,
+    excluded_only_by_direction,
     rule_to_condition,
     sort_rules,
     sorted_active_rules,
@@ -123,7 +124,9 @@ def reclassify_pending(
     (rules or history) or that are still unclassified are reset. That includes
     rows a user rule validated automatically (``validated_by_rule``): they
     return to pending and are validated again only if a user rule still matches
-    them, so editing or deleting a rule keeps its rows consistent. A pending
+    them, so editing or deleting a rule keeps its rows consistent. A
+    rule-validated row that its active rule still describes, but that is on the
+    opposite side of the rule's direction, is left untouched. A pending
     row the user already classified by hand (``origin`` manual or template with
     a category set) is left untouched, as are rows the user validated by hand.
     The person on a reset row whose ``origin`` is rule is owned by the engine
@@ -132,7 +135,7 @@ def reclassify_pending(
     ``origin`` to manual, and classified manual rows are never reset.
     A rule's hit is only counted when a row moves to a different rule.
     """
-    targets = _load_reclassify_targets(session, transaction_ids)
+    targets = load_reclassify_targets(session, transaction_ids)
     previous_rule_ids = {txn.id: txn.rule_id for txn in targets}
     for txn in targets:
         if txn.origin == ClassificationOrigin.RULE.value:
@@ -161,11 +164,7 @@ def _load_unclassified(
     return list(session.execute(statement).scalars())
 
 
-def reclassify_target_condition(session: Session) -> ColumnElement[bool]:
-    """Return the condition selecting the rows ``reclassify_pending`` resets.
-
-    Rows in a closed month are never reset.
-    """
+def _reclassify_target_condition(session: Session) -> ColumnElement[bool]:
     rule_origin = ClassificationOrigin.RULE.value
     return and_(
         Transaction.paired_transaction_id.is_(None),
@@ -188,13 +187,27 @@ def reclassify_target_condition(session: Session) -> ColumnElement[bool]:
     )
 
 
-def _load_reclassify_targets(
-    session: Session, transaction_ids: Sequence[UUID] | None
+def load_reclassify_targets(
+    session: Session, transaction_ids: Sequence[UUID] | None = None
 ) -> list[Transaction]:
-    statement = select(Transaction).where(reclassify_target_condition(session))
+    """Return the rows ``reclassify_pending`` resets.
+
+    Rows in a closed month are never reset, nor are rule-validated rows that
+    only the direction of their own rule excludes.
+    """
+    statement = select(Transaction).where(_reclassify_target_condition(session))
     if transaction_ids is not None:
         statement = statement.where(Transaction.id.in_(transaction_ids))
-    return list(session.execute(statement).scalars())
+    rules = {rule.id: rule for rule in sorted_active_rules(session)}
+    return [
+        txn
+        for txn in session.execute(statement).scalars()
+        if not (
+            txn.validated_by_rule
+            and txn.rule_id in rules
+            and excluded_only_by_direction(rules[txn.rule_id], txn)
+        )
+    ]
 
 
 __all__ = [
@@ -204,9 +217,9 @@ __all__ = [
     "ReapplyChange",
     "apply_reapply_validated",
     "classify_pending",
+    "load_reclassify_targets",
     "preview_reapply_validated",
     "reclassify_pending",
-    "reclassify_target_condition",
     "rule_to_condition",
     "sort_rules",
     "sorted_active_rules",

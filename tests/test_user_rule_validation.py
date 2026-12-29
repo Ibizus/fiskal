@@ -6,7 +6,10 @@ other matching pending movements in the queue (classified, never validated).
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from fiskal.classification import (
@@ -26,12 +29,14 @@ from fiskal.classification import (
     validate_and_create_rule,
     validate_transaction,
 )
-from fiskal.db.models import Import
+from fiskal.classification.rules_service import spec_from_rule
+from fiskal.db.models import Import, Rule
 from fiskal.domain.enums import (
     CategoryKind,
     ClassificationOrigin,
     RuleOrigin,
     TransactionStatus,
+    TransactionType,
 )
 from fiskal.domain.rule_matching import RuleValidationError
 from fiskal.reports.helpers import TransactionFilter, list_transactions
@@ -205,6 +210,105 @@ def test_validated_count_skips_rows_already_validated_by_another_rule(
     assert already.rule_id == outcome.rule.id
     assert pending.rule_id == outcome.rule.id
     assert outcome.validated_count == 1
+
+
+@pytest.mark.parametrize(
+    ("amount_minor", "transaction_type"), [(1000, "expense"), (-1000, "refund")]
+)
+def test_type_against_direction_validates_without_a_rule(
+    session: Session, amount_minor: int, transaction_type: str
+) -> None:
+    """A type that disagrees with the sign validates the movement, without a rule."""
+    account = _account(session)
+    food = _category(session)
+    txn = _transaction(session, account=account, amount_minor=amount_minor)
+    opposite = _transaction(session, account=account, amount_minor=-amount_minor)
+
+    outcome = validate_and_create_rule(
+        session,
+        txn.id,
+        transaction_type=transaction_type,
+        category_id=food.id,
+        cost_center_id=None,
+        person_id=None,
+    )
+
+    assert outcome.rule is None
+    assert outcome.validated_count == 0
+    assert session.scalar(select(func.count()).select_from(Rule)) == 0
+    session.refresh(txn)
+    session.refresh(opposite)
+    assert txn.status == TransactionStatus.VALIDATED.value
+    assert txn.origin == ClassificationOrigin.MANUAL.value
+    assert txn.transaction_type == transaction_type
+    assert opposite.status == TransactionStatus.PENDING.value
+
+
+def _validated_against_direction(session: Session):
+    account = _account(session)
+    food = _category(session)
+    rule = _rule(session, pattern="fresh", category=food, transaction_type="refund")
+    txn = _transaction(
+        session,
+        account=account,
+        amount_minor=-2000,
+        status=TransactionStatus.VALIDATED,
+        origin=ClassificationOrigin.RULE,
+        category=food,
+        transaction_type=TransactionType.REFUND,
+    )
+    txn.rule_id = rule.id
+    txn.validated_by_rule = True
+    session.commit()
+    return rule, txn
+
+
+def test_unrelated_rule_change_keeps_row_validated_against_direction(
+    session: Session,
+) -> None:
+    """An outflow an old refund rule validated survives an unrelated rule change."""
+    rule, txn = _validated_against_direction(session)
+
+    create_rule(session, RuleSpec(**_spec_kwargs(rule.category_id, pattern="gym")))
+
+    session.refresh(txn)
+    assert txn.status == TransactionStatus.VALIDATED.value
+    assert txn.validated_by_rule is True
+    assert txn.rule_id == rule.id
+    assert txn.category_id == rule.category_id
+    assert txn.transaction_type == TransactionType.REFUND.value
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"is_active": False},
+        {"pattern": "gym"},
+        {"amount_min_minor": 0},
+        {"day_of_month_min": 20},
+        "category",
+        "person",
+        "delete",
+    ],
+)
+def test_changing_its_rule_resets_row_validated_against_direction(
+    session: Session, change: dict[str, object] | str
+) -> None:
+    """The row returns to pending once its own rule no longer describes it."""
+    rule, txn = _validated_against_direction(session)
+    if change == "delete":
+        delete_rule(session, rule.id)
+    else:
+        if change == "category":
+            change = {"category_id": _category(session, key="category.misc").id}
+        elif change == "person":
+            change = {"person_id": _person(session).id}
+        update_rule(session, rule.id, replace(spec_from_rule(rule), **change))
+
+    session.refresh(txn)
+    assert txn.status == TransactionStatus.PENDING.value
+    assert txn.validated_by_rule is False
+    assert txn.category_id is None
 
 
 def test_invalid_rule_leaves_correction_unvalidated(session: Session) -> None:

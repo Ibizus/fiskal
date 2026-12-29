@@ -531,6 +531,7 @@
   "validate.rule_created": "Regla creada. Ha clasificado y validado {count} movimientos pendientes más.",
   "validate.rule_pattern": "Patrón de la regla",
   "validate.rule_pattern_help": "Texto que debe contener la descripción o la contraparte de un movimiento, sin distinguir mayúsculas de minúsculas.",
+  "validate.rule_type_mismatch": "No se ha creado la regla porque el tipo no coincide con el sentido del movimiento.",
   "validate.submit": "Validar",
   "validate.submit_help": "Marca este movimiento como validado con el tipo, la categoría, el centro de coste y el titular mostrados arriba. Cámbialos antes si la propuesta es incorrecta.",
   "validate.type": "Tipo",

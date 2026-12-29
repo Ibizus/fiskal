@@ -44,7 +44,9 @@ from fiskal.domain.rule_matching import (
     RuleCollision,
     RuleCondition,
     RuleValidationError,
+    direction_for_type,
     find_collisions,
+    type_matches_amount,
     validate_condition,
 )
 
@@ -139,6 +141,7 @@ def _validate_rule_input(
             amount_max_minor=spec.amount_max_minor,
             day_of_month_min=spec.day_of_month_min,
             day_of_month_max=spec.day_of_month_max,
+            direction=direction_for_type(type_enum),
         )
     )
 
@@ -435,9 +438,10 @@ def create_rule_from_correction(
     this before validating the correction so the proposal can be placed one
     step above the rule that originally classified the transaction; after
     validation the transaction has no rule link, so the rule is placed above
-    every existing rule instead. The corrected transaction itself matches the
-    new rule, so it is validated by it; ``validate_and_create_rule`` is the
-    variant that keeps the correction manual.
+    every existing rule instead. The corrected transaction itself is validated
+    by the new rule only when ``transaction_type`` matches its direction;
+    otherwise the rule does not match it. ``validate_and_create_rule`` is the
+    variant that keeps the correction manual and creates no rule in that case.
     """
     spec = _correction_spec(
         session,
@@ -453,9 +457,12 @@ def create_rule_from_correction(
 
 @dataclass(frozen=True)
 class CorrectionRuleResult:
-    """Outcome of validating a correction and creating a rule from it."""
+    """Outcome of validating a correction and creating a rule from it.
 
-    rule: Rule
+    ``rule`` is None when the type does not match the movement's direction.
+    """
+
+    rule: Rule | None
     validated_count: int
 
 
@@ -475,7 +482,9 @@ def validate_and_create_rule(
     new user rule then validates every other pending transaction it matches.
     ``validated_count`` is the number of those other transactions that were
     pending before the rule was created. The rule
-    input is checked first, so nothing is written when it is invalid.
+    input is checked first, so nothing is written when it is invalid. When the
+    type does not match the movement's direction, the correction is validated
+    and no rule is created.
     """
     spec = _correction_spec(
         session,
@@ -486,7 +495,10 @@ def validate_and_create_rule(
         person_id=person_id,
         pattern=pattern,
     )
-    _validate_rule_input(session, spec)
+    txn = session.get_one(Transaction, transaction_id)
+    creates_rule = type_matches_amount(spec.transaction_type, txn.amount_minor)
+    if creates_rule:
+        _validate_rule_input(session, spec)
     validate_transaction(
         session,
         transaction_id,
@@ -495,6 +507,8 @@ def validate_and_create_rule(
         cost_center_id=cost_center_id,
         person_id=person_id,
     )
+    if not creates_rule:
+        return CorrectionRuleResult(rule=None, validated_count=0)
     pending_ids = set(
         session.execute(
             select(Transaction.id).where(

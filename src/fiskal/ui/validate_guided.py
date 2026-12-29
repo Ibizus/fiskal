@@ -22,6 +22,7 @@ from fiskal.classification import (
     GroupKey,
     GuidedActionSummary,
     GuidedError,
+    RuleCandidate,
     TransactionGroup,
     UndoOutcome,
     ValidationError,
@@ -31,6 +32,7 @@ from fiskal.classification import (
     list_guided_action_rows,
     list_guided_actions,
     list_pending_groups,
+    load_rule_candidates,
     preview_group,
     summarize_groups,
     undo_guided_action,
@@ -191,7 +193,9 @@ def _render_affected(
     session: Session,
     group: TransactionGroup,
     held_ids: set[UUID],
+    candidates: list[RuleCandidate],
     *,
+    transaction_type: str,
     create_rule: bool,
     pattern: str,
 ) -> None:
@@ -201,6 +205,8 @@ def _render_affected(
             session,
             group.key,
             held_ids,
+            candidates,
+            transaction_type=transaction_type,
             create_rule=create_rule,
             rule_pattern=pattern,
         )
@@ -234,6 +240,7 @@ def _render_group_form(
     group: TransactionGroup,
     options: _Options,
     held_ids: set[UUID],
+    candidates: list[RuleCandidate],
 ) -> _FormValues | None:
     base = group_widget_key(group.key)
     with st.container(border=True):
@@ -251,7 +258,13 @@ def _render_group_form(
             key=f"{base}_pattern",
         )
         _render_affected(
-            session, group, held_ids, create_rule=create_rule, pattern=pattern
+            session,
+            group,
+            held_ids,
+            candidates,
+            transaction_type=st.session_state.get(f"{base}_type", _default_type(group)),
+            create_rule=create_rule,
+            pattern=pattern,
         )
         return _render_classification_form(
             base, group, options, create_rule=create_rule, pattern=pattern
@@ -346,6 +359,8 @@ def _confirm(session: Session, group: TransactionGroup, values: _FormValues) -> 
             "success",
             translate("guided.rule_created").format(count=outcome.rule_validated_count),
         )
+    elif values.create_rule:
+        flash("warning", translate("validate.rule_type_mismatch"))
     return True
 
 
@@ -390,8 +405,9 @@ def _render_groups(session: Session, held_ids: set[UUID]) -> None:
         limit=GROUP_PAGE_SIZE,
         offset=(page - 1) * GROUP_PAGE_SIZE,
     )
+    candidates = load_rule_candidates(session)
     for group in groups:
-        values = _render_group_form(session, group, options, held_ids)
+        values = _render_group_form(session, group, options, held_ids, candidates)
         if values is not None and _confirm(session, group, values):
             st.rerun()
 

@@ -531,6 +531,7 @@
   "validate.rule_created": "Rule created. It classified and validated {count} other pending movements.",
   "validate.rule_pattern": "Rule pattern",
   "validate.rule_pattern_help": "Text a movement's description or counterparty must contain, ignoring upper and lower case.",
+  "validate.rule_type_mismatch": "The rule was not created because the type does not match the movement's direction.",
   "validate.submit": "Validate",
   "validate.submit_help": "Marks this movement as validated with the type, category, cost center and holder shown above. Change them first if the proposal is wrong.",
   "validate.type": "Type",

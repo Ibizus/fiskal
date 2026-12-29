@@ -2,9 +2,10 @@
 
 Rules match only normalized fields: the lowercased normalized description and
 the extracted counterparty. They never match raw bank text, and a ``contains``
-condition never relies on the end of a description. Amount and day-of-month
-ranges narrow a match; regular expressions are an optional advanced mode that
-is validated when a rule is saved.
+condition never relies on the end of a description. A rule matches only
+amounts of its own direction, see ``direction_for_type``; amount and
+day-of-month ranges narrow a match further. Regular expressions are
+an optional advanced mode that is validated when a rule is saved.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
-from fiskal.domain.enums import RuleMatchMode
+from fiskal.domain.enums import RuleDirection, RuleMatchMode, TransactionType
 from fiskal.domain.errors import KeyedError
 
 MAX_PATTERN_LENGTH: int = 500
@@ -37,6 +38,7 @@ class RuleCondition:
     amount_max_minor: int | None = None
     day_of_month_min: int | None = None
     day_of_month_max: int | None = None
+    direction: RuleDirection = RuleDirection.BOTH
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,31 @@ class RuleCollision:
 
     other_rule_id: UUID
     reason: str
+
+
+def direction_for_type(transaction_type: TransactionType | str) -> RuleDirection:
+    """Derive the amount-sign direction a rule of ``transaction_type`` matches.
+
+    Expense rules match only outflows (negative amounts); income and refund
+    rules match only inflows (non-negative amounts); savings and investment
+    rules have no direction restriction. Internal-transfer rules do not exist,
+    so the type has no direction.
+    """
+    txn_type = (
+        transaction_type
+        if isinstance(transaction_type, TransactionType)
+        else TransactionType(transaction_type)
+    )
+    if txn_type is TransactionType.EXPENSE:
+        return RuleDirection.OUTFLOW
+    if txn_type is TransactionType.INCOME or txn_type is TransactionType.REFUND:
+        return RuleDirection.INFLOW
+    if txn_type is TransactionType.SAVINGS_INVESTMENT:
+        return RuleDirection.BOTH
+    raise RuleValidationError(
+        "rules cannot assign the internal_transfer type; pairing owns it",
+        "errors.rule.transfer_type",
+    )
 
 
 def validate_pattern(mode: RuleMatchMode, pattern: str) -> None:
@@ -238,6 +265,8 @@ def condition_matches(
     operation_date: date,
 ) -> bool:
     """Return True when ``condition`` matches the supplied transaction fields."""
+    if not _direction_matches(condition.direction, amount_minor):
+        return False
     text_ok = _text_matches(condition, normalized_description, counterparty)
     amount_ok = (
         condition.amount_min_minor is None or amount_minor >= condition.amount_min_minor
@@ -249,6 +278,22 @@ def condition_matches(
         condition.day_of_month_min is None or day >= condition.day_of_month_min
     ) and (condition.day_of_month_max is None or day <= condition.day_of_month_max)
     return text_ok and amount_ok and day_ok
+
+
+def type_matches_amount(
+    transaction_type: TransactionType | str, amount_minor: int
+) -> bool:
+    """Return True when a rule of ``transaction_type`` can match ``amount_minor``."""
+    return _direction_matches(direction_for_type(transaction_type), amount_minor)
+
+
+def _direction_matches(direction: RuleDirection, amount_minor: int) -> bool:
+    """Return True when ``amount_minor`` is on the rule's own side."""
+    if direction is RuleDirection.INFLOW:
+        return amount_minor >= 0
+    if direction is RuleDirection.OUTFLOW:
+        return amount_minor < 0
+    return True
 
 
 def _range_overlaps(
@@ -283,7 +328,8 @@ def _text_may_overlap(a: RuleCondition, b: RuleCondition) -> bool:
 def conditions_overlap(a: RuleCondition, b: RuleCondition) -> bool:
     """Return True when two conditions can both match the same transaction."""
     return (
-        _text_may_overlap(a, b)
+        _directions_overlap(a.direction, b.direction)
+        and _text_may_overlap(a, b)
         and _range_overlaps(
             a.amount_min_minor,
             a.amount_max_minor,
@@ -297,6 +343,11 @@ def conditions_overlap(a: RuleCondition, b: RuleCondition) -> bool:
             b.day_of_month_max,
         )
     )
+
+
+def _directions_overlap(a: RuleDirection, b: RuleDirection) -> bool:
+    """Return False only when one direction is inflow and the other outflow."""
+    return {a, b} != {RuleDirection.INFLOW, RuleDirection.OUTFLOW}
 
 
 def find_collisions(

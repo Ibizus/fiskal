@@ -7,12 +7,13 @@ from uuid import uuid4
 
 import pytest
 
-from fiskal.domain.enums import RuleMatchMode
+from fiskal.domain.enums import RuleDirection, RuleMatchMode, TransactionType
 from fiskal.domain.rule_matching import (
     RuleCondition,
     RuleValidationError,
     condition_matches,
     conditions_overlap,
+    direction_for_type,
     find_collisions,
     validate_condition,
     validate_pattern,
@@ -234,3 +235,72 @@ def test_find_collisions_with_no_overlap_is_empty() -> None:
         [(uuid4(), _condition(pattern="grocery"))],
     )
     assert collisions == []
+
+
+def test_direction_for_type_maps_each_type() -> None:
+    """Direction follows the transaction type of the rule."""
+    assert direction_for_type(TransactionType.EXPENSE) is RuleDirection.OUTFLOW
+    assert direction_for_type(TransactionType.INCOME) is RuleDirection.INFLOW
+    assert direction_for_type(TransactionType.REFUND) is RuleDirection.INFLOW
+    assert direction_for_type(TransactionType.SAVINGS_INVESTMENT) is RuleDirection.BOTH
+
+
+def test_expense_direction_rejects_inflow() -> None:
+    """An expense rule only matches negative amounts."""
+    condition = _condition(direction=RuleDirection.OUTFLOW)
+    assert condition_matches(
+        condition,
+        normalized_description=_DESCRIPTION,
+        counterparty=None,
+        amount_minor=-1,
+        operation_date=date(2024, 1, 15),
+    )
+    assert not condition_matches(
+        condition,
+        normalized_description=_DESCRIPTION,
+        counterparty=None,
+        amount_minor=0,
+        operation_date=date(2024, 1, 15),
+    )
+
+
+def test_refund_direction_rejects_outflow() -> None:
+    """A refund rule only matches non-negative amounts."""
+    condition = _condition(direction=RuleDirection.INFLOW)
+    assert condition_matches(
+        condition,
+        normalized_description=_DESCRIPTION,
+        counterparty=None,
+        amount_minor=0,
+        operation_date=date(2024, 1, 15),
+    )
+    assert not condition_matches(
+        condition,
+        normalized_description=_DESCRIPTION,
+        counterparty=None,
+        amount_minor=-1,
+        operation_date=date(2024, 1, 15),
+    )
+
+
+def test_savings_direction_matches_both_signs() -> None:
+    """A savings rule has no direction restriction."""
+    condition = _condition(direction=RuleDirection.BOTH)
+    for amount_minor in (-1, 0, 1):
+        assert condition_matches(
+            condition,
+            normalized_description=_DESCRIPTION,
+            counterparty=None,
+            amount_minor=amount_minor,
+            operation_date=date(2024, 1, 15),
+        )
+
+
+def test_opposite_directions_never_overlap() -> None:
+    """Inflow and outflow rules cannot collide even when the text matches."""
+    inflow = _condition(pattern="grocery", direction=RuleDirection.INFLOW)
+    outflow = _condition(pattern="grocery", direction=RuleDirection.OUTFLOW)
+    assert not conditions_overlap(inflow, outflow)
+    assert conditions_overlap(
+        inflow, _condition(pattern="grocery", direction=RuleDirection.BOTH)
+    )

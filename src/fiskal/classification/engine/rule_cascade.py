@@ -12,6 +12,7 @@ seed rule only preselects the classification and leaves the row pending.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -21,11 +22,17 @@ from sqlalchemy.orm import Session
 from fiskal.db.models import Rule, Transaction
 from fiskal.domain.enums import (
     ClassificationOrigin,
+    RuleDirection,
     RuleMatchMode,
     RuleOrigin,
     TransactionStatus,
 )
-from fiskal.domain.rule_matching import RuleCondition, condition_matches
+from fiskal.domain.rule_matching import (
+    RuleCondition,
+    condition_matches,
+    direction_for_type,
+    type_matches_amount,
+)
 
 
 def _rule_sort_key(rule: Rule) -> tuple[int, int, str]:
@@ -60,12 +67,13 @@ def rule_to_condition(rule: Rule) -> RuleCondition:
         amount_max_minor=rule.amount_max_minor,
         day_of_month_min=rule.day_of_month_min,
         day_of_month_max=rule.day_of_month_max,
+        direction=direction_for_type(rule.transaction_type),
     )
 
 
-def _rule_matches(rule: Rule, txn: Transaction) -> bool:
+def _condition_matches_transaction(condition: RuleCondition, txn: Transaction) -> bool:
     return condition_matches(
-        rule_to_condition(rule),
+        condition,
         normalized_description=txn.normalized_description,
         counterparty=txn.counterparty,
         amount_minor=txn.amount_minor,
@@ -73,10 +81,27 @@ def _rule_matches(rule: Rule, txn: Transaction) -> bool:
     )
 
 
+def excluded_only_by_direction(rule: Rule, txn: Transaction) -> bool:
+    """Return True when only its direction stops ``rule`` from matching ``txn``.
+
+    The rule still describes the row: its text, amount and day conditions match
+    and the row holds the type, category and person the rule assigns.
+    """
+    return (
+        not type_matches_amount(rule.transaction_type, txn.amount_minor)
+        and _condition_matches_transaction(
+            replace(rule_to_condition(rule), direction=RuleDirection.BOTH), txn
+        )
+        and txn.transaction_type == rule.transaction_type
+        and txn.category_id == rule.category_id
+        and txn.person_id == rule.person_id
+    )
+
+
 def first_matching_rule(rules: list[Rule], txn: Transaction) -> Rule | None:
     """Return the first rule in precedence order that matches ``txn``."""
     for rule in rules:
-        if _rule_matches(rule, txn):
+        if _condition_matches_transaction(rule_to_condition(rule), txn):
             return rule
     return None
 

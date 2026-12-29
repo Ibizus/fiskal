@@ -16,7 +16,9 @@ validates the rows it matches: ``origin`` rule, ``rule_id`` and
 never carries a person: a person is a manual attribution. When the group sets
 one, its rows are validated by hand (as without a rule) so the person survives
 reclassification, and the rule is still created for the other and the future
-movements, which arrive without a person. The rule's pattern must match the
+movements, which arrive without a person. When the chosen type does not match
+the group's direction no rule is created, because it could never match the
+group; the rows are validated by hand. The rule's pattern must match the
 group's description, so it covers every row of the group. The rule is then
 applied through the same path as any owner rule (``reclassify_pending``), so it
 also validates *other* pending movements that contain its pattern and
@@ -54,8 +56,8 @@ from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.orm import Session, aliased
 
 from fiskal.classification.engine import (
+    load_reclassify_targets,
     reclassify_pending,
-    reclassify_target_condition,
 )
 from fiskal.classification.guided_groups import (
     GroupKey,
@@ -79,6 +81,7 @@ from fiskal.domain.errors import KeyedError
 from fiskal.domain.rule_matching import (
     RuleCondition,
     condition_matches,
+    type_matches_amount,
     validate_condition,
 )
 from fiskal.month_close import closed_months_among, format_months
@@ -108,7 +111,8 @@ class GroupOutcome:
     validated: by the rule when one was created and the group sets no person,
     by hand otherwise (a group with a person keeps it as a manual attribution,
     and its rule only covers other and future movements). ``rule`` is the rule
-    created with the group, if any, and ``rule_validated_count`` is how many
+    created with the group, if any (none when the type does not match the
+    group's direction), and ``rule_validated_count`` is how many
     pending movements outside the group that rule validated automatically.
     """
 
@@ -153,6 +157,39 @@ class GroupPreview:
         return self.group_rows + self.other_rows
 
 
+@dataclass(frozen=True)
+class RuleCandidate:
+    """The matching fields of a movement a new rule could validate."""
+
+    id: UUID
+    normalized_description: str
+    counterparty: str | None
+    amount_minor: int
+    operation_date: date
+
+
+def load_rule_candidates(session: Session) -> list[RuleCandidate]:
+    """Return the movements ``reclassify_pending`` would reconsider.
+
+    Load them once and share them between the ``preview_group`` calls of a page.
+    """
+    return [
+        RuleCandidate(
+            id=txn.id,
+            normalized_description=txn.normalized_description,
+            counterparty=txn.counterparty,
+            amount_minor=txn.amount_minor,
+            operation_date=txn.operation_date,
+        )
+        for txn in load_reclassify_targets(session)
+    ]
+
+
+def _side_amount(key: GroupKey) -> int:
+    """Return an amount on the group's side of the books."""
+    return 0 if key.direction is GroupDirection.INCOME else -1
+
+
 def _group_rule_condition(key: GroupKey, pattern: str | None) -> RuleCondition:
     """Return the matching condition of the rule a group confirmation creates.
 
@@ -173,7 +210,7 @@ def _group_rule_condition(key: GroupKey, pattern: str | None) -> RuleCondition:
         condition,
         normalized_description=key.normalized_description,
         counterparty=None,
-        amount_minor=0 if is_income else -1,
+        amount_minor=_side_amount(key),
         operation_date=date.today(),
     ):
         raise GuidedError(
@@ -211,7 +248,9 @@ def preview_group(
     session: Session,
     key: GroupKey,
     held_ids: set[UUID],
+    candidates: Sequence[RuleCandidate],
     *,
+    transaction_type: TransactionType | str,
     create_rule: bool,
     rule_pattern: str | None = None,
 ) -> GroupPreview:
@@ -219,24 +258,17 @@ def preview_group(
 
     Nothing is written. With ``create_rule`` the count includes every other
     movement the new top-priority rule would validate when it is applied: the
-    rows ``reclassify_pending`` would reconsider that match the rule, except
-    internal-transfer proposal legs, which a rule never validates. Raises
-    ``GuidedError`` when the pattern would not cover the group.
+    ``candidates`` (see ``load_rule_candidates``) that match the rule, except
+    internal-transfer proposal legs, which a rule never validates. When
+    ``transaction_type`` does not match the group's direction no rule would be
+    created, so only the group counts. Raises ``GuidedError`` when the pattern
+    of a rule that would be created does not cover the group.
     """
     ids = group_transaction_ids(session, key, held_ids)
-    if not create_rule:
+    if not create_rule or not type_matches_amount(transaction_type, _side_amount(key)):
         return GroupPreview(group_rows=len(ids), other_rows=0)
     condition = _group_rule_condition(key, rule_pattern)
     excluded = set(ids) | held_ids
-    candidates = session.execute(
-        select(
-            Transaction.id,
-            Transaction.normalized_description,
-            Transaction.counterparty,
-            Transaction.amount_minor,
-            Transaction.operation_date,
-        ).where(reclassify_target_condition(session))
-    )
     other_rows = sum(
         1
         for row in candidates
@@ -285,7 +317,9 @@ def confirm_group(
     With ``create_rule`` an owner rule is created from the decision, with
     ``rule_pattern`` (default: the normalized description) as its pattern and
     no person; the group's rows are validated by that rule unless the group
-    sets a person, in which case they are validated by hand.
+    sets a person, in which case they are validated by hand. When the type does
+    not match the group's direction the rule is not created and the rows are
+    validated by hand.
     """
     ids = group_transaction_ids(session, key, held_transaction_ids(session))
     if not ids:
@@ -307,7 +341,9 @@ def confirm_group(
 
     try:
         rule = None
-        if create_rule:
+        if create_rule and type_matches_amount(
+            classification.transaction_type, _side_amount(key)
+        ):
             rule = add_rule(
                 session, _group_rule_spec(session, key, classification, rule_pattern)
             )

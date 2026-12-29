@@ -496,6 +496,30 @@ def test_validate_rule_uses_edited_pattern(isolated_profile: Path) -> None:
     assert new_rules[0].category_id == stored.category_id
 
 
+def test_validate_type_against_direction_reports_the_rule_was_not_created(
+    isolated_profile: Path,
+) -> None:
+    """Choosing refund for a purchase validates it and explains the missing rule."""
+    (txn_id,) = _seed_pending(isolated_profile, [-1000])
+    rule_ids = {rule.id for rule in _rules(isolated_profile)}
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+    app.selectbox(key=f"validate_{txn_id}_type").set_value("refund").run()
+    app.selectbox(key=f"validate_{txn_id}_refund_category").select_index(1)
+    app.checkbox(key=f"validate_{txn_id}_create_rule").check()
+    app.button(key=f"validate_{txn_id}_submit").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    stored = _stored(isolated_profile, txn_id)
+    assert stored.status == TransactionStatus.VALIDATED.value
+    assert stored.transaction_type == "refund"
+    assert {rule.id for rule in _rules(isolated_profile)} == rule_ids
+    assert [w.value for w in app.warning] == [
+        "The rule was not created because the type does not match the movement's "
+        "direction."
+    ]
+
+
 def test_validate_hides_rows_with_open_pair_proposal(isolated_profile: Path) -> None:
     """Both legs of a proposed transfer leave the queue until the pair is decided."""
     factory = build_session_factory(_profile_url(isolated_profile))

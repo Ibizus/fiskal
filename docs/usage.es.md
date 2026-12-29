@@ -162,6 +162,13 @@ corrección** y revisa el **Patrón de la regla** (un texto corto, como el nombr
 de una tienda). Fiskal valida los demás movimientos pendientes que lo
 contienen, y las próximas importaciones también.
 
+Una regla solo se aplica a movimientos de su propio sentido: una regla de gasto
+se aplica a salidas de dinero, una de ingreso o reembolso a entradas, y una de
+ahorro a cualquiera de los dos. Una regla creada desde un reembolso nunca
+clasifica compras posteriores de la misma tienda, y al revés. Si el tipo que
+eliges no coincide con el sentido del movimiento, Fiskal valida el movimiento
+pero no crea la regla, y te avisa.
+
 **Muchos a la vez.** Pon **Vista** en **Por concepto (guiado)**. Los
 movimientos con la misma descripción se agrupan. Elige tipo, categoría y centro
 de coste y pulsa **Clasificar el grupo**. Si un aviso dice que los importes

@@ -26,7 +26,11 @@ from fiskal.domain.enums import (
     TransactionStatus,
     TransactionType,
 )
-from fiskal.domain.rule_matching import RuleCondition, RuleValidationError
+from fiskal.domain.rule_matching import (
+    RuleCondition,
+    RuleDirection,
+    RuleValidationError,
+)
 from tests.support.factories import (
     _account,
     _category,
@@ -441,3 +445,15 @@ def test_reclassify_clears_rule_owned_person_and_keeps_manual_person(
     assert manual.origin == ClassificationOrigin.MANUAL.value
     assert manual.category_id == income.id
     assert manual.person_id == grace.id
+
+
+def test_find_rule_collisions_ignores_opposite_direction(session: Session) -> None:
+    """An inflow candidate never collides with an expense rule on the same text."""
+    category = _category(session)
+    _rule(session, pattern="grocery store", category=category)
+    candidate = RuleCondition(
+        mode=RuleMatchMode.CONTAINS,
+        pattern="grocery",
+        direction=RuleDirection.INFLOW,
+    )
+    assert find_rule_collisions(session, candidate) == []

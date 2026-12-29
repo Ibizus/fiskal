@@ -5,7 +5,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from fiskal.classification import (
@@ -19,6 +19,7 @@ from fiskal.classification import (
     delete_rule,
     list_guided_action_rows,
     list_guided_actions,
+    load_rule_candidates,
     preview_group,
     preview_reapply_validated,
     reclassify_pending,
@@ -36,6 +37,7 @@ from fiskal.domain.enums import (
     GroupDirection,
     RuleOrigin,
     TransactionStatus,
+    TransactionType,
 )
 from fiskal.domain.rule_matching import RuleValidationError
 from tests.support.factories import (
@@ -232,6 +234,8 @@ def test_rule_pattern_must_be_part_of_the_group_description(
             session,
             GroupKey("shop", EXPENSE),
             set(),
+            load_rule_candidates(session),
+            transaction_type="expense",
             create_rule=True,
             rule_pattern="gym",
         )
@@ -254,9 +258,31 @@ def test_preview_counts_group_and_rule_matches_without_writing(
     _transaction(session, account=account, description="bar norte", amount_minor=200)
     key = GroupKey("bar central", EXPENSE)
 
-    without_rule = preview_group(session, key, set(), create_rule=False)
-    default = preview_group(session, key, set(), create_rule=True)
-    shortened = preview_group(session, key, set(), create_rule=True, rule_pattern="bar")
+    without_rule = preview_group(
+        session,
+        key,
+        set(),
+        load_rule_candidates(session),
+        transaction_type="expense",
+        create_rule=False,
+    )
+    default = preview_group(
+        session,
+        key,
+        set(),
+        load_rule_candidates(session),
+        transaction_type="expense",
+        create_rule=True,
+    )
+    shortened = preview_group(
+        session,
+        key,
+        set(),
+        load_rule_candidates(session),
+        transaction_type="expense",
+        create_rule=True,
+        rule_pattern="bar",
+    )
 
     assert (without_rule.group_rows, without_rule.other_rows) == (ROWS, 0)
     assert (default.group_rows, default.other_rows) == (ROWS, 1)
@@ -272,6 +298,145 @@ def test_preview_counts_group_and_rule_matches_without_writing(
         session, key, _classification(food), create_rule=True, rule_pattern="bar"
     )
     assert (outcome.validated_count, outcome.rule_validated_count) == (ROWS, 2)
+
+
+@pytest.mark.parametrize(
+    ("direction", "amount_minor", "transaction_type"),
+    [(INCOME, 500, "expense"), (EXPENSE, -500, "refund")],
+)
+def test_group_type_against_direction_validates_without_a_rule(
+    session: Session,
+    direction: GroupDirection,
+    amount_minor: int,
+    transaction_type: str,
+) -> None:
+    """A type that disagrees with the group's sign validates it, without a rule."""
+    account = _account(session)
+    food = _category(session)
+    rows = _bulk_transactions(
+        session,
+        account=account,
+        description="shop",
+        count=ROWS,
+        amount_minor=amount_minor,
+    )
+    other = _transaction(
+        session, account=account, description="shop online", amount_minor=amount_minor
+    )
+    key = GroupKey("shop", direction)
+
+    preview = preview_group(
+        session,
+        key,
+        set(),
+        load_rule_candidates(session),
+        transaction_type=transaction_type,
+        create_rule=True,
+    )
+    outcome = confirm_group(
+        session,
+        key,
+        GroupClassification(transaction_type=transaction_type, category_id=food.id),
+        create_rule=True,
+    )
+
+    assert (preview.group_rows, preview.other_rows) == (ROWS, 0)
+    assert (outcome.validated_count, outcome.rule_validated_count) == (ROWS, 0)
+    assert outcome.rule is None
+    assert session.scalar(select(func.count()).select_from(Rule)) == 0
+    for row in _refresh(session, rows):
+        assert row.status == TransactionStatus.VALIDATED.value
+        assert row.origin == ClassificationOrigin.MANUAL.value
+        assert row.transaction_type == transaction_type
+    assert _statuses(_refresh(session, [other])) == {TransactionStatus.PENDING.value}
+
+
+def test_preview_skips_rows_kept_by_an_opposite_direction_rule(
+    session: Session,
+) -> None:
+    """A row its old rule keeps is neither counted nor taken by the new rule."""
+    account = _account(session)
+    food = _category(session)
+    _bulk_transactions(session, account=account, description="shop", count=ROWS)
+    old_rule = _rule(
+        session, pattern="shop", category=food, transaction_type="refund", priority=5
+    )
+    kept = _transaction(
+        session,
+        account=account,
+        description="shop online",
+        status=TransactionStatus.VALIDATED,
+        origin=ClassificationOrigin.RULE,
+        category=food,
+        transaction_type=TransactionType.REFUND,
+    )
+    kept.rule_id = old_rule.id
+    kept.validated_by_rule = True
+    session.commit()
+    key = GroupKey("shop", EXPENSE)
+
+    preview = preview_group(
+        session,
+        key,
+        set(),
+        load_rule_candidates(session),
+        transaction_type="expense",
+        create_rule=True,
+    )
+    outcome = confirm_group(session, key, _classification(food), create_rule=True)
+
+    assert preview.other_rows == 0
+    assert outcome.rule_validated_count == 0
+    (kept,) = _refresh(session, [kept])
+    assert kept.rule_id == old_rule.id
+
+
+def test_previews_share_candidates_without_reloading_rows(session: Session) -> None:
+    """Loaded candidates serve several groups, even after a rollback."""
+    suffixes = ("one", "two", "three")
+    account = _account(session)
+    for description in ("shop", "gym"):
+        _bulk_transactions(session, account=account, description=description, count=2)
+        for suffix in suffixes:
+            _transaction(
+                session, account=account, description=f"{description} {suffix}"
+            )
+    candidates = load_rule_candidates(session)
+    session.rollback()
+    statements: list[str] = []
+    engine = session.get_bind()
+
+    def record(_conn, _cursor, statement, *_args) -> None:  # type: ignore[no-untyped-def]
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        for description in ("shop", "gym"):
+            key = GroupKey(description, EXPENSE)
+            statements.clear()
+            plain = preview_group(
+                session,
+                key,
+                set(),
+                candidates,
+                transaction_type="expense",
+                create_rule=False,
+            )
+            plain_count = len(statements)
+            statements.clear()
+            with_rule = preview_group(
+                session,
+                key,
+                set(),
+                candidates,
+                transaction_type="expense",
+                create_rule=True,
+            )
+            assert plain.other_rows == 0
+            assert with_rule.other_rows == len(suffixes)
+            assert len(statements) == plain_count
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
 
 
 def test_confirm_with_rule_uses_the_edited_pattern(session: Session) -> None:
