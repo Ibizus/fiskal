@@ -48,6 +48,40 @@ def test_history_single_outcome_classifies(session: Session) -> None:
     assert pending.origin == ClassificationOrigin.HISTORY.value
 
 
+def test_history_keeps_imported_type_but_still_classifies(session: Session) -> None:
+    """History applies category and cost center but never rewrites the bank kind."""
+    account = _account(session)
+    category = _category(session)
+    cost_center = _cost_center(session)
+    _transaction(
+        session,
+        account=account,
+        counterparty="Fresh Market",
+        status=TransactionStatus.VALIDATED,
+        origin=ClassificationOrigin.HISTORY,
+        category=category,
+        cost_center=cost_center,
+        transaction_type=TransactionType.EXPENSE,
+    )
+    pending = _transaction(
+        session,
+        account=account,
+        counterparty="Fresh Market",
+        amount_minor=1000,
+        transaction_type=TransactionType.REFUND,
+        imported_type=TransactionType.REFUND,
+    )
+
+    result = classify_pending(session)
+
+    session.refresh(pending)
+    assert result.classified_by_history == 1
+    assert pending.category_id == category.id
+    assert pending.cost_center_id == cost_center.id
+    assert pending.origin == ClassificationOrigin.HISTORY.value
+    assert pending.transaction_type == TransactionType.REFUND.value
+
+
 def test_history_several_outcomes_stays_unclassified(session: Session) -> None:
     """Several validated outcomes leave the transaction in the queue."""
     account = _account(session)

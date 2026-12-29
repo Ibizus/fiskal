@@ -139,7 +139,11 @@ def apply_history(session: Session, targets: list[Transaction]) -> int:
             ((outcome_type, cost_center_id, category_id), _) = next(
                 iter(outcomes.items())
             )
-            txn.transaction_type = outcome_type
+            # The bank-provided kind wins over validated history: history may
+            # still propose category and cost center, but it must not rewrite
+            # the type of a movement the importer already typed.
+            if txn.imported_type is None:
+                txn.transaction_type = outcome_type
             txn.cost_center_id = cost_center_id
             txn.category_id = category_id
             txn.origin = ClassificationOrigin.HISTORY.value

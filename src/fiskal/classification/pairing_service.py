@@ -14,6 +14,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session
 
+from fiskal.classification.type_restore import restored_type
 from fiskal.db.models import RejectedPair, Transaction
 from fiskal.domain.enums import (
     ClassificationOrigin,
@@ -49,11 +50,6 @@ def _not_hand_validated() -> ColumnElement[bool]:
 def _ordered_ids(left: UUID, right: UUID) -> tuple[UUID, UUID]:
     """Return the two ids in a deterministic string order."""
     return (left, right) if str(left) <= str(right) else (right, left)
-
-
-def _type_from_amount(amount_minor: int) -> TransactionType:
-    """Restore the default type for a transaction that is no longer paired."""
-    return TransactionType.INCOME if amount_minor >= 0 else TransactionType.EXPENSE
 
 
 def _rejections_for(
@@ -307,7 +303,7 @@ def unpair(session: Session, left_id: UUID, right_id: UUID) -> None:
     left.paired_transaction_id = None
     right.paired_transaction_id = None
     for txn in (left, right):
-        txn.transaction_type = _type_from_amount(txn.amount_minor).value
+        txn.transaction_type = restored_type(txn)
         txn.category_id = None
         txn.cost_center_id = None
         txn.origin = ClassificationOrigin.MANUAL.value

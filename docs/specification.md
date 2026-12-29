@@ -157,7 +157,9 @@ Main tables (field names match the v1 schema):
 - **transactions**: id, `account_id`, `import_id`, `operation_date`,
   `value_date`, `original_description`, `normalized_description`,
   `counterparty`, `amount_minor`, `balance_minor`, `currency_code`, `type`,
-  `cost_center_id`, `category_id`, optional `person_id` (the attributed holder;
+  `imported_type` (the movement kind the bank importer already knew, when it
+  knew one; `NULL` for manual entries, recurring templates and rows imported
+  before the column existed), `cost_center_id`, `category_id`, optional `person_id` (the attributed holder;
   `NULL` means the transaction is not personal), `origin` (rule / history / manual /
   template; only meaningful once `category_id` is set — an empty `category_id`
   means unclassified regardless of `origin`, so classification code keys off
@@ -278,6 +280,10 @@ decimal, with a Spanish header row (`Tipo`, `Producto`, `Fecha de inicio`,
   top-up is an internal transfer only once its pair is confirmed; until then it
   is income. A top-up with a non-zero fee may not pair automatically, because
   the folded amount differs from the card charge.
+  Only a card refund pins a kind; every other `Tipo` leaves it unset, so
+  internal-transfer pairing stays the only way to mark a transfer. The pinned
+  kind is kept in `imported_type`, and the resets that undo a classification
+  restore it instead of guessing from the amount sign.
   An unknown `Tipo` is reported and the row is skipped, never guessed.
 - Unobserved values: a row whose `Divisa` is not `EUR` rejects the file (accounts
   are single-currency), and so does choosing an account in another currency; a
@@ -307,7 +313,9 @@ the partner of a pair, is in a closed month. Before anything is deleted the
 interface shows how many movements will be removed, how many are validated and
 how many are paired, and asks for an explicit confirmation; no import is
 preselected. A partner kept in another import loses its pair and returns to the
-pending queue, unclassified. Rules created from validations stay. Rejected pair
+pending queue, unclassified; its type is restored from `imported_type` when the
+bank had provided one, and otherwise from the amount sign. Rules created from
+validations stay. Rejected pair
 decisions involving the removed transactions are deleted with it. The revert is
 atomic: it happens completely or not at all.
 
@@ -330,7 +338,9 @@ loaded, under 5% of a month's transactions reach the manual queue.
    ranked deterministically; the core never picks one silently. Confirming a
    proposal links both sides and marks them as `internal_transfer` so merged
    views do not double count them; rejecting remembers the decision; undoing a
-   confirmed pair restores both sides to unclassified/pending. Pairing cannot
+   confirmed pair restores both sides to unclassified/pending and gives each
+   leg back its `imported_type` (or the amount-sign default when the bank
+   provided none). Pairing cannot
    be confirmed or undone when either side was validated by hand, and
    hand-validated transactions are never proposed. Full account numbers are never stored.
 3. Deterministic rules by priority: first match assigns type, cost center,
@@ -345,7 +355,8 @@ loaded, under 5% of a month's transactions reach the manual queue.
    an optional advanced mode.
 4. History: if the same normalized counterparty was always validated one way,
    propose it; if it had several, queue it with the most frequent one
-   preselected.
+   preselected. History may propose category and cost center, but it never
+   rewrites the type of a movement that has an `imported_type`.
 5. AI (optional module, v2): a `Classifier` implementation that suggests with a
    confidence level and never validates by itself. The history layer and seed
    rules likewise only preselect; only user rules validate. It sends only the normalized

@@ -77,6 +77,7 @@ def _transaction(
     status: TransactionStatus = TransactionStatus.PENDING,
     paired_transaction_id: object | None = None,
     identity_key: str | None = None,
+    imported_type: str | None = None,
 ) -> Transaction:
     day = operation_date or date(2024, 3, 15)
     txn = Transaction(
@@ -92,6 +93,7 @@ def _transaction(
         transaction_type=(
             TransactionType.INCOME if amount_minor >= 0 else TransactionType.EXPENSE
         ).value,
+        imported_type=imported_type,
         origin=ClassificationOrigin.MANUAL.value,
         status=status.value,
         identity_key=identity_key or str(uuid4()),
@@ -149,6 +151,27 @@ def test_unpair_restores_unclassified_pending(
     assert incoming.transaction_type == TransactionType.INCOME.value
     assert outgoing.status == TransactionStatus.PENDING.value
     assert incoming.status == TransactionStatus.PENDING.value
+
+
+def test_unpair_restores_imported_type(
+    session: Session, account_a: Account, account_b: Account
+) -> None:
+    """Unpairing restores the bank kind on a leg the importer already typed."""
+    outgoing = _transaction(session, account_a, amount_minor=-10_000)
+    incoming = _transaction(
+        session,
+        account_b,
+        amount_minor=10_000,
+        imported_type=TransactionType.REFUND.value,
+    )
+    confirm_pair(session, outgoing.id, incoming.id)
+
+    unpair(session, outgoing.id, incoming.id)
+
+    session.refresh(incoming)
+    session.refresh(outgoing)
+    assert outgoing.transaction_type == TransactionType.EXPENSE.value
+    assert incoming.transaction_type == TransactionType.REFUND.value
 
 
 def test_cannot_confirm_same_account(session: Session, account_a: Account) -> None:

@@ -434,6 +434,13 @@ class Transaction(Base):
     hand: only marked rows follow later rule changes, and only they can be sent
     back to the queue. A manual validation or correction clears it.
 
+    ``imported_type`` keeps the movement kind a bank importer already knew
+    from its format (for example a card refund), as a pristine fact separate
+    from the classification ``type``. It is ``NULL`` for manual entries,
+    recurring templates and every row imported before the column existed. It
+    seeds ``type`` at import and is restored by the reset paths that undo a
+    classification; the classification layers may still change ``type``.
+
     ``person_id`` optionally attributes the transaction to a holder. It is
     only used for income reporting at first, has no default from the account's
     holders, and a ``NULL`` value means the transaction is not personal.
@@ -463,6 +470,7 @@ class Transaction(Base):
     balance_minor: Mapped[int | None] = mapped_column(Integer)
     currency_code: Mapped[str] = mapped_column(String(3))
     transaction_type: Mapped[str] = mapped_column("type", String(20))
+    imported_type: Mapped[str | None] = mapped_column(String(20))
     cost_center_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("cost_centers.id"),
     )
@@ -505,6 +513,10 @@ class Transaction(Base):
         CheckConstraint(
             f"type IN {_transaction_type_values()}",
             name="ck_transactions_type",
+        ),
+        CheckConstraint(
+            f"imported_type IN {_transaction_type_values()}",
+            name="ck_transactions_imported_type",
         ),
         CheckConstraint(
             f"status IN {_transaction_status_values()}",

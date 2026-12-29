@@ -77,6 +77,16 @@ The effect of a transaction on the books. One of five kinds:
 
 _Avoid_: Direction, sign, class.
 
+**Imported type**:
+The movement kind a bank importer already knew from its format, stored in the
+``transactions.imported_type`` column as a pristine fact separate from the
+classification ``type``. It seeds ``type`` at import and is restored by the
+reset paths that undo a classification, while the classification layers may
+still change ``type``. It is ``NULL`` for manual entries, recurring templates
+and rows imported before the column existed. It is distinct from *Category
+kind*, which is the income/expense side of a category.
+_Avoid_: Bank kind, raw type, direction.
+
 **Rule**:
 A configurable condition that assigns type, cost center, category and
 optionally a holder to a transaction automatically.

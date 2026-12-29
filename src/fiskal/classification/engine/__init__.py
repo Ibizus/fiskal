@@ -35,19 +35,15 @@ from fiskal.classification.engine.rule_cascade import (
     sorted_active_rules,
 )
 from fiskal.classification.pairing_service import find_proposals_for_transaction_ids
+from fiskal.classification.type_restore import restored_type
 from fiskal.db.models import Transaction
 from fiskal.domain.enums import (
     ClassificationOrigin,
     TransactionStatus,
-    TransactionType,
 )
 from fiskal.month_close import outside_closed_months
 
 _ORIGIN_PLACEHOLDER = ClassificationOrigin.MANUAL.value
-
-
-def _default_type(amount_minor: int) -> TransactionType:
-    return TransactionType.INCOME if amount_minor >= 0 else TransactionType.EXPENSE
 
 
 @dataclass(frozen=True)
@@ -141,7 +137,7 @@ def reclassify_pending(
     for txn in targets:
         if txn.origin == ClassificationOrigin.RULE.value:
             txn.person_id = None
-        txn.transaction_type = _default_type(txn.amount_minor).value
+        txn.transaction_type = restored_type(txn)
         txn.category_id = None
         txn.cost_center_id = None
         txn.origin = _ORIGIN_PLACEHOLDER

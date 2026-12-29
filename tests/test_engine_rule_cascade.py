@@ -270,3 +270,21 @@ def test_reclassify_pending_resets_and_reapplies_rules(session: Session) -> None
 
     session.refresh(txn)
     assert txn.category_id == misc.id
+
+
+def test_reclassify_pending_restores_imported_type(session: Session) -> None:
+    """The reset restores the bank kind instead of the amount-sign default."""
+    account = _account(session)
+    txn = _transaction(
+        session,
+        account=account,
+        amount_minor=1000,
+        transaction_type=TransactionType.INCOME,
+        imported_type=TransactionType.REFUND,
+    )
+
+    reclassify_pending(session)
+
+    session.refresh(txn)
+    assert txn.transaction_type == TransactionType.REFUND.value
+    assert txn.category_id is None
