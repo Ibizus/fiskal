@@ -48,7 +48,8 @@ def suggest_from_history(
     """Return the validated history suggestion for one pending transaction.
 
     Returns None when the transaction does not exist, is not pending, is
-    paired, has no counterparty, or its counterparty has no validated history.
+    paired, has no counterparty, or its counterparty has no validated history
+    in the same direction that fits the transaction's imported type.
     """
     txn = session.get(Transaction, transaction_id)
     if (
@@ -58,7 +59,7 @@ def suggest_from_history(
         or txn.counterparty is None
     ):
         return None
-    outcomes = _validated_outcomes(session, {txn.counterparty}).get(txn.counterparty)
+    outcomes = _outcomes_for(txn, _validated_outcomes(session, {txn.counterparty}))
     if not outcomes:
         return None
     ranked = _ranked_outcomes(outcomes)
@@ -71,12 +72,15 @@ def suggest_from_history(
 
 
 _Outcome = tuple[str, UUID | None, UUID]
+_History = dict[tuple[str | None, bool], Counter[_Outcome]]
 
 
-def _validated_outcomes(
-    session: Session, counterparties: set[str]
-) -> dict[str, Counter[_Outcome]]:
-    """Count validated (type, cost center, category) outcomes per counterparty."""
+def _validated_outcomes(session: Session, counterparties: set[str]) -> _History:
+    """Count validated (type, cost center, category) outcomes.
+
+    They are keyed by counterparty and direction: True for inflows (amount zero
+    or positive), False for outflows.
+    """
     validated = list(
         session.execute(
             select(Transaction).where(
@@ -88,15 +92,33 @@ def _validated_outcomes(
         ).scalars()
     )
 
-    history: dict[str, Counter[_Outcome]] = {}
+    history: _History = {}
     for row in validated:
-        counterparty = row.counterparty
-        if counterparty is None or row.category_id is None:
+        if row.category_id is None:
             continue
-        history.setdefault(counterparty, Counter())[
+        history.setdefault((row.counterparty, row.amount_minor >= 0), Counter())[
             (row.transaction_type, row.cost_center_id, row.category_id)
         ] += 1
     return history
+
+
+def _outcomes_for(txn: Transaction, history: _History) -> Counter[_Outcome]:
+    """Return the validated outcomes that can be proposed for ``txn``.
+
+    History only learns between movements of the same direction. A bank-provided
+    kind is never overwritten, so a transaction with an ``imported_type`` only
+    takes outcomes of that type.
+    """
+    outcomes = history.get((txn.counterparty, txn.amount_minor >= 0), Counter())
+    if txn.imported_type is None:
+        return outcomes
+    return Counter(
+        {
+            outcome: count
+            for outcome, count in outcomes.items()
+            if outcome[0] == txn.imported_type
+        }
+    )
 
 
 def _ranked_outcomes(outcomes: Counter[_Outcome]) -> list[HistoryOutcome]:
@@ -119,9 +141,10 @@ def _ranked_outcomes(outcomes: Counter[_Outcome]) -> list[HistoryOutcome]:
 def apply_history(session: Session, targets: list[Transaction]) -> int:
     """Classify from validated history when a counterparty is unambiguous.
 
-    A counterparty with a single validated outcome is applied (origin history).
-    A counterparty with several outcomes stays unclassified; the validation
-    queue gets its preselection from ``suggest_from_history``.
+    A single validated outcome that fits the transaction is applied (origin
+    history). With several, or none that fits, the transaction stays
+    unclassified; the validation queue gets its preselection from
+    ``suggest_from_history``.
     """
     counterparts = {txn.counterparty for txn in targets if txn.counterparty}
     if not counterparts:
@@ -130,11 +153,7 @@ def apply_history(session: Session, targets: list[Transaction]) -> int:
     history = _validated_outcomes(session, counterparts)
     count = 0
     for txn in targets:
-        if txn.counterparty is None:
-            continue
-        outcomes = history.get(txn.counterparty)
-        if not outcomes:
-            continue
+        outcomes = _outcomes_for(txn, history)
         if len(outcomes) == 1:
             ((outcome_type, cost_center_id, category_id), _) = next(
                 iter(outcomes.items())

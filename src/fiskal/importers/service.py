@@ -21,6 +21,7 @@ from fiskal.classification.engine import classify_pending
 from fiskal.classification.pairing_service import (
     find_proposals_for_transaction_ids,
 )
+from fiskal.classification.type_restore import restored_type
 from fiskal.db.models import Account, Import, RejectedPair, Transaction
 from fiskal.domain.enums import (
     ClassificationOrigin,
@@ -71,6 +72,7 @@ def _to_transaction(
     account: Account, import_row: Import, txn: ImportedTransaction
 ) -> Transaction:
     """Map a neutral imported transaction onto the persisted model."""
+    kind = txn.transaction_type
     return Transaction(
         account_id=account.id,
         import_id=import_row.id,
@@ -82,9 +84,10 @@ def _to_transaction(
         amount_minor=txn.amount_minor,
         balance_minor=txn.balance_minor,
         currency_code=account.currency_code,
+        imported_type=kind.value if kind is not None else None,
         transaction_type=(
-            txn.transaction_type.value
-            if txn.transaction_type is not None
+            kind.value
+            if kind is not None
             else (
                 TransactionType.INCOME.value
                 if txn.amount_minor >= 0
@@ -376,11 +379,7 @@ def revert_import(session: Session, import_id: UUID) -> RevertImpact:
             txn.paired_transaction_id = None
         for partner in partners:
             partner.paired_transaction_id = None
-            partner.transaction_type = (
-                TransactionType.INCOME
-                if partner.amount_minor >= 0
-                else TransactionType.EXPENSE
-            ).value
+            partner.transaction_type = restored_type(partner)
             partner.category_id = None
             partner.cost_center_id = None
             partner.origin = _ORIGIN_PLACEHOLDER

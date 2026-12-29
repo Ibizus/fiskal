@@ -360,6 +360,45 @@ def test_validate_switching_type_clears_the_category_pick(
     assert _stored(isolated_profile, txn_id).status == TransactionStatus.PENDING.value
 
 
+def test_validate_history_preselection_keeps_imported_refund(
+    isolated_profile: Path,
+) -> None:
+    """Ambiguous refund history preselects a category under the refund type."""
+    ids = _seed_pending(isolated_profile, [1000, 1100, 1200, 700])
+    factory = build_session_factory(_profile_url(isolated_profile))
+    with factory() as session:
+        first, second = [
+            c.id
+            for c in list_categories(session)
+            if c.kind == CategoryKind.EXPENSE.value
+        ][:2]
+        for txn_id, category_id in zip(ids[:3], (first, first, second), strict=True):
+            past = session.get(Transaction, txn_id)
+            assert past is not None
+            past.counterparty = "Fresh Market"
+            past.category_id = category_id
+            past.transaction_type = TransactionType.REFUND.value
+            past.status = TransactionStatus.VALIDATED.value
+        refund = session.get(Transaction, ids[3])
+        assert refund is not None
+        refund.counterparty = "Fresh Market"
+        refund.transaction_type = TransactionType.REFUND.value
+        refund.imported_type = TransactionType.REFUND.value
+        session.commit()
+
+    app = AppTest.from_file(str(PAGES_DIR / "2_Validate.py")).run()
+    category_box = app.selectbox(key=f"validate_{ids[3]}_refund_category")
+    assert category_box.value is not None
+    assert category_box.value.id == first
+    app.button(key=f"validate_{ids[3]}_submit").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    stored = _stored(isolated_profile, ids[3])
+    assert stored.status == TransactionStatus.VALIDATED.value
+    assert stored.transaction_type == TransactionType.REFUND.value
+    assert stored.category_id == first
+
+
 def test_validate_offers_only_categories_that_fit_the_type(
     isolated_profile: Path,
 ) -> None:

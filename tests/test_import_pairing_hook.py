@@ -12,6 +12,7 @@ from fiskal.classification.pairing_service import confirm_pair, reject_pair
 from fiskal.db.base import Base
 from fiskal.db.engine import make_engine
 from fiskal.db.models import Account, ClosedMonth, RejectedPair, Transaction
+from fiskal.domain.enums import TransactionType
 from fiskal.importers import OpenbankImporter, import_statement
 from fiskal.importers.base import ClosedMonthRevertError, ImportSummary
 from fiskal.importers.service import revert_import
@@ -227,6 +228,32 @@ def test_revert_import_with_confirmed_pair_releases_the_partner(
     assert partner.paired_transaction_id is None
     assert partner.status == "pending"
     assert partner.transaction_type != "internal_transfer"
+    assert partner.category_id is None
+
+
+def test_revert_import_restores_partner_imported_type(
+    session: Session, account_a: Account, account_b: Account, tmp_path: Path
+) -> None:
+    """Reverting a pair restores the partner's bank kind, not the amount sign."""
+    result_a, result_b = _import_both(session, account_a, account_b, tmp_path)
+    proposal = result_b.pair_proposals[0]
+    confirm_pair(session, proposal.source_id, proposal.candidate_id)
+    in_a = proposal.candidate_id
+    in_b = proposal.source_id
+    assert session.get(Transaction, in_a).account_id == account_a.id
+
+    # The partner kept elsewhere was typed refund by its bank.
+    partner = session.get(Transaction, in_b)
+    partner.imported_type = TransactionType.REFUND.value
+    session.commit()
+
+    impact = revert_import(session, result_a.import_id)
+
+    assert impact.released_partner_count == 1
+    partner = session.get(Transaction, in_b)
+    assert partner is not None
+    assert partner.paired_transaction_id is None
+    assert partner.transaction_type == TransactionType.REFUND.value
     assert partner.category_id is None
 
 

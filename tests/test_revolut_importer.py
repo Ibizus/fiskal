@@ -199,6 +199,12 @@ def test_parse_keeps_distinct_identities_for_identical_rows() -> None:
     assert len(set(keys)) == len(duplicated)
 
 
+def test_kind_is_not_part_of_identity_or_match_fields() -> None:
+    """The bank kind never feeds dedup identity or near-duplicate matching."""
+    assert "transaction_type" not in RevolutImporter.identity_fields
+    assert "transaction_type" not in RevolutImporter.match_fields
+
+
 def test_parse_rejects_unrecognized_header() -> None:
     """An English-headed export is rejected, never misparsed."""
     english = (
@@ -420,8 +426,10 @@ def test_import_persists_movements(session, account) -> None:
         if txn.original_description == "Fictional Groceries" and txn.amount_minor > 0
     )
     assert refund.transaction_type == TransactionType.REFUND.value
+    assert refund.imported_type == TransactionType.REFUND.value
     top_up = next(txn for txn in stored if "top up" in txn.original_description)
     assert top_up.transaction_type == TransactionType.INCOME.value
+    assert top_up.imported_type is None
     assert top_up.amount_minor > 0
 
 

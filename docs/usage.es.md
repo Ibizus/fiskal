@@ -120,9 +120,17 @@ pagó y confirmas el par en **Validar**; entonces es una transferencia interna.
 Una recarga con comisión puede no proponerse como par, porque la comisión cambia
 su importe y ya no coincide con el cargo de la tarjeta.
 
-Un reembolso de tarjeta de Revolut se importa con el tipo reembolso, pero tu
-historial o una regla pueden cambiar ese tipo. Si ocurre, corrige el **Tipo** a
-mano en **Validar**.
+Un reembolso de tarjeta de Revolut se importa con el tipo reembolso, y Fiskal
+conserva ese tipo que dio el banco: reclasificar, desemparejar o revertir lo
+restaura en lugar de volver a convertirlo en ingreso. Una regla que crees o una
+validación manual pueden cambiarlo a propósito; tu historial ya no lo hace.
+**Validar** también propone el tipo reembolso, tanto en un movimiento como en
+un grupo.
+
+Tu historial solo aprende entre movimientos del mismo sentido: entradas de
+entradas y salidas de salidas. Así, un reembolso nunca cambia lo que se propone
+para la próxima compra en esa tienda, y el primer reembolso de una tienda llega
+sin categoría propuesta.
 
 Para deshacer: **Revertir una importación** → elígela. Verás cuántos
 movimientos se borrarán, cuántos ya están validados y cuántos están emparejados

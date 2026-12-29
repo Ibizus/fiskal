@@ -220,6 +220,8 @@ def _render_affected(
 
 
 def _default_type(group: TransactionGroup) -> str:
+    if group.imported_type in TYPE_OPTIONS:
+        return group.imported_type
     return (
         TYPE_OPTIONS[1]
         if group.key.direction is GroupDirection.INCOME

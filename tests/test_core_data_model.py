@@ -102,6 +102,7 @@ def _make_transaction(
     amount_minor: int = 1000,
     balance_minor: int | None = 5000,
     transaction_type: TransactionType | str = TransactionType.EXPENSE,
+    imported_type: TransactionType | str | None = None,
     status: TransactionStatus | str = TransactionStatus.PENDING,
     origin: ClassificationOrigin | str = ClassificationOrigin.MANUAL,
     category: Category | None = None,
@@ -121,6 +122,11 @@ def _make_transaction(
             transaction_type
             if isinstance(transaction_type, str)
             else transaction_type.value
+        ),
+        imported_type=(
+            imported_type
+            if isinstance(imported_type, str) or imported_type is None
+            else imported_type.value
         ),
         origin=origin if isinstance(origin, str) else origin.value,
         status=status if isinstance(status, str) else status.value,
@@ -656,6 +662,7 @@ def test_downgrade_on_empty_database_restores_placeholder(tmp_path: Path) -> Non
     ("field", "value"),
     [
         ("transaction_type", "not-a-type"),
+        ("imported_type", "not-a-type"),
         ("status", "unknown"),
         ("origin", "not-an-origin"),
     ],
@@ -720,7 +727,7 @@ def test_upgrade_populated_profile_from_previous_revision(tmp_path: Path) -> Non
     _run_alembic(db_path, "upgrade", "head")
 
     current = _run_alembic(db_path, "current")
-    assert "d7a3f9b1c5e2 (head)" in current.stdout
+    assert "a7c9e4b2f1d8 (head)" in current.stdout
     _run_alembic(db_path, "check")
     with make_engine(f"sqlite:///{db_path}").connect() as connection:
         rule_category = connection.exec_driver_sql(
@@ -762,7 +769,40 @@ def test_downgrade_without_rule_validated_rows_drops_marker(tmp_path: Path) -> N
     _run_alembic(db_path, "downgrade", "-1")
     _run_alembic(db_path, "upgrade", "head")
 
-    assert "d7a3f9b1c5e2 (head)" in _run_alembic(db_path, "current").stdout
+    assert "a7c9e4b2f1d8 (head)" in _run_alembic(db_path, "current").stdout
+    _run_alembic(db_path, "check")
+
+
+def test_downgrade_with_imported_type_is_refused(tmp_path: Path) -> None:
+    """The bank-provided kind cannot be dropped while rows carry it."""
+    db_path = tmp_path / "imported-type.db"
+    _run_alembic(db_path, "upgrade", "head")
+    session = sessionmaker(bind=make_engine(f"sqlite:///{db_path}"))()
+    account = _make_account(session)
+    _make_transaction(
+        session,
+        account=account,
+        identity_key="kind",
+        imported_type=TransactionType.REFUND,
+    )
+    session.close()
+
+    result = _run_alembic(db_path, "downgrade", "d7a3f9b1c5e2", check=False)
+
+    assert result.returncode != 0
+    assert "bank-provided movement kind" in result.stderr
+    assert "a7c9e4b2f1d8" in _run_alembic(db_path, "current").stdout
+
+
+def test_downgrade_without_imported_type_drops_column(tmp_path: Path) -> None:
+    """With no imported kinds the column is dropped and re-added cleanly."""
+    db_path = tmp_path / "no-imported-type.db"
+    _run_alembic(db_path, "upgrade", "head")
+    _run_alembic(db_path, "downgrade", "d7a3f9b1c5e2")
+
+    _run_alembic(db_path, "upgrade", "head")
+
+    assert "a7c9e4b2f1d8 (head)" in _run_alembic(db_path, "current").stdout
     _run_alembic(db_path, "check")
 
 

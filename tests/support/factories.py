@@ -109,6 +109,7 @@ def _transaction(
     cost_center: CostCenter | None = None,
     person: Person | None = None,
     transaction_type: TransactionType | None = None,
+    imported_type: TransactionType | None = None,
     identity: str | None = None,
     operation_date: date | None = None,
     proration_start_date: date | None = None,
@@ -135,6 +136,7 @@ def _transaction(
                 else TransactionType.EXPENSE.value
             )
         ),
+        imported_type=imported_type.value if imported_type else None,
         cost_center_id=cost_center.id if cost_center else None,
         category_id=category.id if category else None,
         person_id=person.id if person else None,
