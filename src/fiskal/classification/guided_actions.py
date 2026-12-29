@@ -157,6 +157,34 @@ class GroupPreview:
         return self.group_rows + self.other_rows
 
 
+@dataclass(frozen=True)
+class RuleCandidate:
+    """The matching fields of a movement a new rule could validate."""
+
+    id: UUID
+    normalized_description: str
+    counterparty: str | None
+    amount_minor: int
+    operation_date: date
+
+
+def load_rule_candidates(session: Session) -> list[RuleCandidate]:
+    """Return the movements ``reclassify_pending`` would reconsider.
+
+    Load them once and share them between the ``preview_group`` calls of a page.
+    """
+    return [
+        RuleCandidate(
+            id=txn.id,
+            normalized_description=txn.normalized_description,
+            counterparty=txn.counterparty,
+            amount_minor=txn.amount_minor,
+            operation_date=txn.operation_date,
+        )
+        for txn in load_reclassify_targets(session)
+    ]
+
+
 def _side_amount(key: GroupKey) -> int:
     """Return an amount on the group's side of the books."""
     return 0 if key.direction is GroupDirection.INCOME else -1
@@ -220,6 +248,7 @@ def preview_group(
     session: Session,
     key: GroupKey,
     held_ids: set[UUID],
+    candidates: Sequence[RuleCandidate],
     *,
     transaction_type: TransactionType | str,
     create_rule: bool,
@@ -229,7 +258,7 @@ def preview_group(
 
     Nothing is written. With ``create_rule`` the count includes every other
     movement the new top-priority rule would validate when it is applied: the
-    rows ``reclassify_pending`` would reconsider that match the rule, except
+    ``candidates`` (see ``load_rule_candidates``) that match the rule, except
     internal-transfer proposal legs, which a rule never validates. When
     ``transaction_type`` does not match the group's direction no rule would be
     created, so only the group counts. Raises ``GuidedError`` when the pattern
@@ -242,7 +271,7 @@ def preview_group(
     excluded = set(ids) | held_ids
     other_rows = sum(
         1
-        for row in load_reclassify_targets(session)
+        for row in candidates
         if row.id not in excluded
         and condition_matches(
             condition,
