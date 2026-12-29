@@ -73,6 +73,9 @@ class TransactionGroup:
     ``currency_code`` is ``None`` when the rows mix currencies, in which case
     the amount aggregates are not comparable and callers should not show them;
     ``by_currency`` then describes the amounts of each currency separately.
+    ``imported_type`` is the movement kind the bank provided for the group's
+    rows, ``None`` when it provided none or the rows disagree. Rows without a
+    kind do not count as a disagreement.
     """
 
     key: GroupKey
@@ -88,6 +91,7 @@ class TransactionGroup:
     # group has at most ``MAX_LISTED_AMOUNTS`` distinct amounts.
     amounts: tuple[tuple[int, int], ...] = ()
     by_currency: tuple[CurrencyAmounts, ...] = ()
+    imported_type: str | None = None
 
     @property
     def low_minor(self) -> int:
@@ -211,6 +215,8 @@ def _grouped(held_ids: set[UUID]) -> Select[*tuple[Any, ...]]:
             ),
             func.min(Transaction.currency_code).label("currency_min"),
             func.max(Transaction.currency_code).label("currency_max"),
+            func.min(Transaction.imported_type).label("imported_type_min"),
+            func.max(Transaction.imported_type).label("imported_type_max"),
         )
         .where(*_eligible(held_ids))
         .group_by(Transaction.normalized_description, direction)
@@ -250,6 +256,11 @@ def list_pending_groups(
                 row.currency_min if row.currency_min == row.currency_max else None
             ),
             distinct_amounts=row.distinct_amounts,
+            imported_type=(
+                row.imported_type_min
+                if row.imported_type_min == row.imported_type_max
+                else None
+            ),
         )
         for row in session.execute(statement)
     ]

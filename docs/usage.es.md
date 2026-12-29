@@ -124,6 +124,8 @@ Un reembolso de tarjeta de Revolut se importa con el tipo reembolso, y Fiskal
 conserva ese tipo que dio el banco: reclasificar, desemparejar o revertir lo
 restaura en lugar de volver a convertirlo en ingreso. Una regla que crees o una
 validación manual pueden cambiarlo a propósito; tu historial ya no lo hace.
+**Validar** también propone el tipo reembolso, tanto en un movimiento como en
+un grupo.
 
 Para deshacer: **Revertir una importación** → elígela. Verás cuántos
 movimientos se borrarán, cuántos ya están validados y cuántos están emparejados

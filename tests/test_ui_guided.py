@@ -194,6 +194,32 @@ def test_guided_confirm_with_rule_validates_the_group_and_creates_the_rule(
     ]
 
 
+def test_guided_confirm_keeps_the_imported_refund_type(
+    isolated_profile: Path,
+) -> None:
+    """A group of bank refunds, and the rule it creates, default to refund."""
+    _seed(isolated_profile, {("shop", 1000): 2})
+    with _factory(isolated_profile)() as session:
+        for row in session.execute(select(Transaction)).scalars():
+            row.transaction_type = TransactionType.REFUND.value
+            row.imported_type = TransactionType.REFUND.value
+        session.commit()
+    base = group_widget_key(GroupKey("shop", GroupDirection.INCOME))
+
+    app = _open_guided()
+    assert app.selectbox(key=f"{base}_type").value == TransactionType.REFUND.value
+    app.selectbox(key=f"{base}_refund_category").select_index(1)
+    app.button(key=f"{base}_submit").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    rows = _rows(isolated_profile, "shop")
+    assert {(row.status, row.transaction_type) for row in rows} == {
+        (TransactionStatus.VALIDATED.value, TransactionType.REFUND.value)
+    }
+    (rule,) = _user_rules(isolated_profile)
+    assert rule.transaction_type == TransactionType.REFUND.value
+
+
 def test_guided_confirm_without_rule_creates_no_rule(isolated_profile: Path) -> None:
     """Unchecking the rule option validates the rows and leaves no rule behind."""
     _seed(isolated_profile, {("shop", -1000): SHOP_ROWS})

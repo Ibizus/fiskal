@@ -48,7 +48,8 @@ def suggest_from_history(
     """Return the validated history suggestion for one pending transaction.
 
     Returns None when the transaction does not exist, is not pending, is
-    paired, has no counterparty, or its counterparty has no validated history.
+    paired, has no counterparty, or its counterparty has no validated history
+    that fits the transaction's imported type.
     """
     txn = session.get(Transaction, transaction_id)
     if (
@@ -58,7 +59,7 @@ def suggest_from_history(
         or txn.counterparty is None
     ):
         return None
-    outcomes = _validated_outcomes(session, {txn.counterparty}).get(txn.counterparty)
+    outcomes = _outcomes_for(txn, _validated_outcomes(session, {txn.counterparty}))
     if not outcomes:
         return None
     ranked = _ranked_outcomes(outcomes)
@@ -99,6 +100,30 @@ def _validated_outcomes(
     return history
 
 
+def _outcomes_for(
+    txn: Transaction, history: dict[str, Counter[_Outcome]]
+) -> Counter[_Outcome]:
+    """Return the validated outcomes that can be proposed for ``txn``.
+
+    A transaction with an ``imported_type`` keeps its type. Outcomes on the
+    other side of the income/expense category split are dropped, because their
+    category cannot go with that type; the rest propose only category and cost
+    center, so outcomes that differed just by type are counted together.
+    """
+    outcomes: Counter[_Outcome] = Counter()
+    if txn.counterparty is None:
+        return outcomes
+    income = TransactionType.INCOME.value
+    for outcome, count in history.get(txn.counterparty, Counter()).items():
+        outcome_type, cost_center_id, category_id = outcome
+        if txn.imported_type is not None:
+            if (outcome_type == income) != (txn.transaction_type == income):
+                continue
+            outcome_type = txn.transaction_type
+        outcomes[(outcome_type, cost_center_id, category_id)] += count
+    return outcomes
+
+
 def _ranked_outcomes(outcomes: Counter[_Outcome]) -> list[HistoryOutcome]:
     """Order outcomes by descending count with a deterministic tie-break."""
     ordered = sorted(
@@ -119,9 +144,10 @@ def _ranked_outcomes(outcomes: Counter[_Outcome]) -> list[HistoryOutcome]:
 def apply_history(session: Session, targets: list[Transaction]) -> int:
     """Classify from validated history when a counterparty is unambiguous.
 
-    A counterparty with a single validated outcome is applied (origin history).
-    A counterparty with several outcomes stays unclassified; the validation
-    queue gets its preselection from ``suggest_from_history``.
+    A single validated outcome that fits the transaction is applied (origin
+    history). With several, or none that fits, the transaction stays
+    unclassified; the validation queue gets its preselection from
+    ``suggest_from_history``.
     """
     counterparts = {txn.counterparty for txn in targets if txn.counterparty}
     if not counterparts:
@@ -130,20 +156,12 @@ def apply_history(session: Session, targets: list[Transaction]) -> int:
     history = _validated_outcomes(session, counterparts)
     count = 0
     for txn in targets:
-        if txn.counterparty is None:
-            continue
-        outcomes = history.get(txn.counterparty)
-        if not outcomes:
-            continue
+        outcomes = _outcomes_for(txn, history)
         if len(outcomes) == 1:
             ((outcome_type, cost_center_id, category_id), _) = next(
                 iter(outcomes.items())
             )
-            # The bank-provided kind wins over validated history: history may
-            # still propose category and cost center, but it must not rewrite
-            # the type of a movement the importer already typed.
-            if txn.imported_type is None:
-                txn.transaction_type = outcome_type
+            txn.transaction_type = outcome_type
             txn.cost_center_id = cost_center_id
             txn.category_id = category_id
             txn.origin = ClassificationOrigin.HISTORY.value

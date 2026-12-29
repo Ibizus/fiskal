@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
@@ -27,7 +28,7 @@ from fiskal.classification.guided_groups import (
     group_transaction_ids,
 )
 from fiskal.db.models import Transaction
-from fiskal.domain.enums import GroupDirection, TransactionStatus
+from fiskal.domain.enums import GroupDirection, TransactionStatus, TransactionType
 from tests.support.factories import _account, _bulk_transactions, _transaction
 
 EXPENSE = GroupDirection.EXPENSE
@@ -66,6 +67,37 @@ def test_groups_split_income_from_expense_with_same_description(
         (GroupKey("shop", EXPENSE), 3),
         (GroupKey("shop", INCOME), 2),
     ]
+
+
+@pytest.mark.parametrize(
+    ("kinds", "expected"),
+    [
+        ((TransactionType.REFUND, TransactionType.REFUND), "refund"),
+        ((TransactionType.REFUND, None), "refund"),
+        ((TransactionType.REFUND, TransactionType.INCOME), None),
+        ((None, None), None),
+    ],
+)
+def test_group_reports_the_single_imported_type(
+    session: Session,
+    kinds: tuple[TransactionType | None, ...],
+    expected: str | None,
+) -> None:
+    """A group exposes the bank kind unless its rows carry different ones."""
+    account = _account(session)
+    for kind in kinds:
+        _transaction(
+            session,
+            account=account,
+            description="shop",
+            amount_minor=500,
+            transaction_type=kind,
+            imported_type=kind,
+        )
+
+    (group,) = _groups(session)
+
+    assert group.imported_type == expected
 
 
 def test_single_row_descriptions_stay_out_of_groups(session: Session) -> None:

@@ -13,6 +13,7 @@ from fiskal.classification import (
     suggest_from_history,
 )
 from fiskal.domain.enums import (
+    CategoryKind,
     ClassificationOrigin,
     TransactionStatus,
     TransactionType,
@@ -80,6 +81,78 @@ def test_history_keeps_imported_type_but_still_classifies(session: Session) -> N
     assert pending.cost_center_id == cost_center.id
     assert pending.origin == ClassificationOrigin.HISTORY.value
     assert pending.transaction_type == TransactionType.REFUND.value
+
+
+def test_history_skips_income_outcome_for_imported_refund(session: Session) -> None:
+    """An income category is never applied to, or suggested for, a refund."""
+    account = _account(session)
+    category = _category(session, key="category.other", kind=CategoryKind.INCOME)
+    _transaction(
+        session,
+        account=account,
+        status=TransactionStatus.VALIDATED,
+        category=category,
+        amount_minor=1000,
+    )
+    refund = _transaction(
+        session,
+        account=account,
+        amount_minor=1000,
+        transaction_type=TransactionType.REFUND,
+        imported_type=TransactionType.REFUND,
+    )
+
+    result = classify_pending(session)
+
+    session.refresh(refund)
+    assert result.classified_by_history == 0
+    assert refund.category_id is None
+    assert refund.transaction_type == TransactionType.REFUND.value
+    assert suggest_from_history(session, refund.id) is None
+
+
+def test_history_suggestion_keeps_imported_type(session: Session) -> None:
+    """A suggestion proposes category and cost center under the bank kind."""
+    account = _account(session)
+    food = _category(session, key="category.food")
+    misc = _category(session, key="category.misc")
+    other = _category(session, key="category.other", kind=CategoryKind.INCOME)
+    cost_center = _cost_center(session)
+    for category, kind, center in (
+        (food, TransactionType.EXPENSE, cost_center),
+        (food, TransactionType.REFUND, cost_center),
+        (misc, TransactionType.EXPENSE, None),
+        (other, TransactionType.INCOME, None),
+        (other, TransactionType.INCOME, None),
+        (other, TransactionType.INCOME, None),
+    ):
+        _transaction(
+            session,
+            account=account,
+            status=TransactionStatus.VALIDATED,
+            category=category,
+            cost_center=center,
+            transaction_type=kind,
+        )
+    refund = _transaction(
+        session,
+        account=account,
+        amount_minor=1000,
+        transaction_type=TransactionType.REFUND,
+        imported_type=TransactionType.REFUND,
+    )
+
+    classify_pending(session)
+    suggestion = suggest_from_history(session, refund.id)
+
+    assert suggestion is not None
+    assert [
+        (item.transaction_type, item.category_id, item.cost_center_id, item.count)
+        for item in (suggestion.preselected, *suggestion.alternatives)
+    ] == [
+        (TransactionType.REFUND, food.id, cost_center.id, 2),
+        (TransactionType.REFUND, misc.id, None, 1),
+    ]
 
 
 def test_history_several_outcomes_stays_unclassified(session: Session) -> None:

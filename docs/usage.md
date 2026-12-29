@@ -119,7 +119,8 @@ it no longer matches the card charge.
 A Revolut card refund is imported with the refund type, and Fiskal keeps that
 bank-provided kind: reclassifying, unpairing or reverting restores it instead
 of turning it back into income. A rule you create or a manual validation can
-still change the type on purpose; your history no longer does.
+still change the type on purpose; your history no longer does. **Validate**
+preselects the refund type too, both for one movement and for a group.
 
 To undo: **Revert an import** → choose it. You see how many movements will be
 deleted, how many are already validated and how many are paired as internal
