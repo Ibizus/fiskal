@@ -363,8 +363,8 @@ def test_validate_switching_type_clears_the_category_pick(
 def test_validate_history_preselection_keeps_imported_refund(
     isolated_profile: Path,
 ) -> None:
-    """Ambiguous expense history preselects a category but not the type."""
-    ids = _seed_pending(isolated_profile, [-1000, -1100, -1200, 700])
+    """Ambiguous refund history preselects a category under the refund type."""
+    ids = _seed_pending(isolated_profile, [1000, 1100, 1200, 700])
     factory = build_session_factory(_profile_url(isolated_profile))
     with factory() as session:
         first, second = [
@@ -377,6 +377,7 @@ def test_validate_history_preselection_keeps_imported_refund(
             assert past is not None
             past.counterparty = "Fresh Market"
             past.category_id = category_id
+            past.transaction_type = TransactionType.REFUND.value
             past.status = TransactionStatus.VALIDATED.value
         refund = session.get(Transaction, ids[3])
         assert refund is not None

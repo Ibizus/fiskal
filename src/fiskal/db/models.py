@@ -439,7 +439,7 @@ class Transaction(Base):
     from the classification ``type``. It is ``NULL`` for manual entries,
     recurring templates and every row imported before the column existed. It
     seeds ``type`` at import and is restored by the reset paths that undo a
-    classification; the classification layers may still change ``type``.
+    classification; rules and manual validation may still change ``type``.
 
     ``person_id`` optionally attributes the transaction to a holder. It is
     only used for income reporting at first, has no default from the account's

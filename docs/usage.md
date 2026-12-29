@@ -122,6 +122,11 @@ of turning it back into income. A rule you create or a manual validation can
 still change the type on purpose; your history no longer does. **Validate**
 preselects the refund type too, both for one movement and for a group.
 
+Your history only learns between movements of the same direction: money in from
+money in, money out from money out. So a refund never changes how the next
+purchase from that shop is proposed, and the first refund from a shop has no
+proposed category.
+
 To undo: **Revert an import** → choose it. You see how many movements will be
 deleted, how many are already validated and how many are paired as internal
 transfers. Tick the confirmation, then press **Revert import**. Rules you

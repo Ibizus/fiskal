@@ -81,7 +81,7 @@ _Avoid_: Direction, sign, class.
 The movement kind a bank importer already knew from its format, stored in the
 ``transactions.imported_type`` column as a pristine fact separate from the
 classification ``type``. It seeds ``type`` at import and is restored by the
-reset paths that undo a classification, while the classification layers may
+reset paths that undo a classification, while rules and manual validation may
 still change ``type``. It is ``NULL`` for manual entries, recurring templates
 and rows imported before the column existed. It is distinct from *Category
 kind*, which is the income/expense side of a category.

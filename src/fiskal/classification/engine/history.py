@@ -49,7 +49,7 @@ def suggest_from_history(
 
     Returns None when the transaction does not exist, is not pending, is
     paired, has no counterparty, or its counterparty has no validated history
-    that fits the transaction's imported type.
+    in the same direction that fits the transaction's imported type.
     """
     txn = session.get(Transaction, transaction_id)
     if (
@@ -72,12 +72,15 @@ def suggest_from_history(
 
 
 _Outcome = tuple[str, UUID | None, UUID]
+_History = dict[tuple[str | None, bool], Counter[_Outcome]]
 
 
-def _validated_outcomes(
-    session: Session, counterparties: set[str]
-) -> dict[str, Counter[_Outcome]]:
-    """Count validated (type, cost center, category) outcomes per counterparty."""
+def _validated_outcomes(session: Session, counterparties: set[str]) -> _History:
+    """Count validated (type, cost center, category) outcomes.
+
+    They are keyed by counterparty and direction: True for inflows (amount zero
+    or positive), False for outflows.
+    """
     validated = list(
         session.execute(
             select(Transaction).where(
@@ -89,39 +92,33 @@ def _validated_outcomes(
         ).scalars()
     )
 
-    history: dict[str, Counter[_Outcome]] = {}
+    history: _History = {}
     for row in validated:
-        counterparty = row.counterparty
-        if counterparty is None or row.category_id is None:
+        if row.category_id is None:
             continue
-        history.setdefault(counterparty, Counter())[
+        history.setdefault((row.counterparty, row.amount_minor >= 0), Counter())[
             (row.transaction_type, row.cost_center_id, row.category_id)
         ] += 1
     return history
 
 
-def _outcomes_for(
-    txn: Transaction, history: dict[str, Counter[_Outcome]]
-) -> Counter[_Outcome]:
+def _outcomes_for(txn: Transaction, history: _History) -> Counter[_Outcome]:
     """Return the validated outcomes that can be proposed for ``txn``.
 
-    A transaction with an ``imported_type`` keeps its type. Outcomes on the
-    other side of the income/expense category split are dropped, because their
-    category cannot go with that type; the rest propose only category and cost
-    center, so outcomes that differed just by type are counted together.
+    History only learns between movements of the same direction. A bank-provided
+    kind is never overwritten, so a transaction with an ``imported_type`` only
+    takes outcomes of that type.
     """
-    outcomes: Counter[_Outcome] = Counter()
-    if txn.counterparty is None:
+    outcomes = history.get((txn.counterparty, txn.amount_minor >= 0), Counter())
+    if txn.imported_type is None:
         return outcomes
-    income = TransactionType.INCOME.value
-    for outcome, count in history.get(txn.counterparty, Counter()).items():
-        outcome_type, cost_center_id, category_id = outcome
-        if txn.imported_type is not None:
-            if (outcome_type == income) != (txn.transaction_type == income):
-                continue
-            outcome_type = txn.transaction_type
-        outcomes[(outcome_type, cost_center_id, category_id)] += count
-    return outcomes
+    return Counter(
+        {
+            outcome: count
+            for outcome, count in outcomes.items()
+            if outcome[0] == txn.imported_type
+        }
+    )
 
 
 def _ranked_outcomes(outcomes: Counter[_Outcome]) -> list[HistoryOutcome]:

@@ -355,12 +355,11 @@ loaded, under 5% of a month's transactions reach the manual queue.
    an optional advanced mode.
 4. History: if the same normalized counterparty was always validated one way,
    propose it; if it had several, queue it with the most frequent one
-   preselected. History may propose category and cost center, but it never
-   rewrites the type of a movement that has an `imported_type`, neither when it
-   classifies nor when it preselects. For such a movement only outcomes whose
-   category fits that type count (income categories for income, expense
-   categories for every other type); outcomes that differ only by type count as
-   one, and when none fits nothing is proposed.
+   preselected. History only learns between movements of the same direction, by
+   the sign of the amount: inflows (zero or positive) from inflows, outflows
+   from outflows. With no history in its direction a movement stays
+   unclassified. History never overwrites an `imported_type`: a movement that
+   has one only takes outcomes of that same type.
 5. AI (optional module, v2): a `Classifier` implementation that suggests with a
    confidence level and never validates by itself. The history layer and seed
    rules likewise only preselect; only user rules validate. It sends only the normalized

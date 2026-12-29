@@ -127,6 +127,11 @@ validación manual pueden cambiarlo a propósito; tu historial ya no lo hace.
 **Validar** también propone el tipo reembolso, tanto en un movimiento como en
 un grupo.
 
+Tu historial solo aprende entre movimientos del mismo sentido: entradas de
+entradas y salidas de salidas. Así, un reembolso nunca cambia lo que se propone
+para la próxima compra en esa tienda, y el primer reembolso de una tienda llega
+sin categoría propuesta.
+
 Para deshacer: **Revertir una importación** → elígela. Verás cuántos
 movimientos se borrarán, cuántos ya están validados y cuántos están emparejados
 como transferencias internas. Marca la confirmación y pulsa **Revertir
