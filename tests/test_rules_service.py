@@ -123,8 +123,8 @@ def test_update_rule_cannot_omit_fields_and_reset_them(session: Session) -> None
         category_id=category.id,
         cost_center_id=cost_center.id,
         person_id=None,
-        amount_min_minor=-900,
-        amount_max_minor=-100,
+        amount_min_minor=100,
+        amount_max_minor=900,
         day_of_month_min=1,
         day_of_month_max=10,
         is_active=False,
@@ -149,7 +149,7 @@ def test_update_rule_cannot_omit_fields_and_reset_them(session: Session) -> None
     assert rule.pattern == "market"
     assert rule.is_active is False
     assert rule.cost_center_id == cost_center.id
-    assert (rule.amount_min_minor, rule.amount_max_minor) == (-900, -100)
+    assert (rule.amount_min_minor, rule.amount_max_minor) == (100, 900)
     assert (rule.day_of_month_min, rule.day_of_month_max) == (1, 10)
 
 
@@ -445,53 +445,6 @@ def test_reclassify_clears_rule_owned_person_and_keeps_manual_person(
     assert manual.origin == ClassificationOrigin.MANUAL.value
     assert manual.category_id == income.id
     assert manual.person_id == grace.id
-
-
-def test_create_rule_rejects_amount_bounds_against_direction(
-    session: Session,
-) -> None:
-    """Explicit amount bounds on the wrong sign are rejected with a clear key."""
-    expense = _category(session)
-    income = _category(session, key="category.income", kind=CategoryKind.INCOME)
-    with pytest.raises(RuleValidationError) as expense_err:
-        create_rule(
-            session,
-            RuleSpec(
-                priority=1,
-                mode=RuleMatchMode.CONTAINS,
-                pattern="grocery",
-                transaction_type=TransactionType.EXPENSE,
-                category_id=expense.id,
-                cost_center_id=None,
-                person_id=None,
-                amount_min_minor=0,
-                amount_max_minor=None,
-                day_of_month_min=None,
-                day_of_month_max=None,
-                is_active=True,
-            ),
-        )
-    assert expense_err.value.key == "errors.rule.amount_direction"
-
-    with pytest.raises(RuleValidationError) as income_err:
-        create_rule(
-            session,
-            RuleSpec(
-                priority=1,
-                mode=RuleMatchMode.CONTAINS,
-                pattern="salary",
-                transaction_type=TransactionType.INCOME,
-                category_id=income.id,
-                cost_center_id=None,
-                person_id=None,
-                amount_min_minor=None,
-                amount_max_minor=-1,
-                day_of_month_min=None,
-                day_of_month_max=None,
-                is_active=True,
-            ),
-        )
-    assert income_err.value.key == "errors.rule.amount_direction"
 
 
 def test_find_rule_collisions_ignores_opposite_direction(session: Session) -> None:

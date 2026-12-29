@@ -192,6 +192,7 @@ def _render_affected(
     group: TransactionGroup,
     held_ids: set[UUID],
     *,
+    transaction_type: str,
     create_rule: bool,
     pattern: str,
 ) -> None:
@@ -201,6 +202,7 @@ def _render_affected(
             session,
             group.key,
             held_ids,
+            transaction_type=transaction_type,
             create_rule=create_rule,
             rule_pattern=pattern,
         )
@@ -251,7 +253,12 @@ def _render_group_form(
             key=f"{base}_pattern",
         )
         _render_affected(
-            session, group, held_ids, create_rule=create_rule, pattern=pattern
+            session,
+            group,
+            held_ids,
+            transaction_type=st.session_state.get(f"{base}_type", _default_type(group)),
+            create_rule=create_rule,
+            pattern=pattern,
         )
         return _render_classification_form(
             base, group, options, create_rule=create_rule, pattern=pattern
@@ -346,6 +353,8 @@ def _confirm(session: Session, group: TransactionGroup, values: _FormValues) -> 
             "success",
             translate("guided.rule_created").format(count=outcome.rule_validated_count),
         )
+    elif values.create_rule:
+        flash("warning", translate("validate.rule_type_mismatch"))
     return True
 
 

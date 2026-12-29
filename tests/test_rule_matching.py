@@ -296,20 +296,6 @@ def test_savings_direction_matches_both_signs() -> None:
         )
 
 
-def test_validate_condition_rejects_bounds_against_direction() -> None:
-    """Explicit amount bounds on the wrong side are rejected."""
-    with pytest.raises(RuleValidationError, match="direction"):
-        validate_condition(
-            _condition(direction=RuleDirection.INFLOW, amount_max_minor=-1)
-        )
-    with pytest.raises(RuleValidationError, match="direction"):
-        validate_condition(
-            _condition(direction=RuleDirection.OUTFLOW, amount_min_minor=0)
-        )
-    validate_condition(_condition(direction=RuleDirection.OUTFLOW, amount_max_minor=-1))
-    validate_condition(_condition(direction=RuleDirection.INFLOW, amount_min_minor=0))
-
-
 def test_opposite_directions_never_overlap() -> None:
     """Inflow and outflow rules cannot collide even when the text matches."""
     inflow = _condition(pattern="grocery", direction=RuleDirection.INFLOW)

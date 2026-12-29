@@ -220,6 +220,30 @@ def test_guided_confirm_keeps_the_imported_refund_type(
     assert rule.transaction_type == TransactionType.REFUND.value
 
 
+def test_guided_type_against_direction_reports_the_rule_was_not_created(
+    isolated_profile: Path,
+) -> None:
+    """Choosing refund for purchases validates them and explains the missing rule."""
+    _seed(isolated_profile, {("shop", -1000): SHOP_ROWS, ("shop online", -500): 1})
+    base = _shop_key()
+
+    app = _open_guided()
+    app.selectbox(key=f"{base}_type").set_value(TransactionType.REFUND.value).run()
+    assert any(
+        c.value == "This will classify 4 pending movements." for c in app.caption
+    )
+    app.selectbox(key=f"{base}_refund_category").select_index(1)
+    app.button(key=f"{base}_submit").click().run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert _statuses(isolated_profile, "shop") == {TransactionStatus.VALIDATED.value}
+    assert _user_rules(isolated_profile) == []
+    assert [w.value for w in app.warning] == [
+        "The rule was not created because the type does not match the movement's "
+        "direction."
+    ]
+
+
 def test_guided_confirm_without_rule_creates_no_rule(isolated_profile: Path) -> None:
     """Unchecking the rule option validates the rows and leaves no rule behind."""
     _seed(isolated_profile, {("shop", -1000): SHOP_ROWS})

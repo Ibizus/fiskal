@@ -36,6 +36,7 @@ from fiskal.domain.enums import (
     GroupDirection,
     RuleOrigin,
     TransactionStatus,
+    TransactionType,
 )
 from fiskal.domain.rule_matching import RuleValidationError
 from tests.support.factories import (
@@ -232,6 +233,7 @@ def test_rule_pattern_must_be_part_of_the_group_description(
             session,
             GroupKey("shop", EXPENSE),
             set(),
+            transaction_type="expense",
             create_rule=True,
             rule_pattern="gym",
         )
@@ -254,9 +256,20 @@ def test_preview_counts_group_and_rule_matches_without_writing(
     _transaction(session, account=account, description="bar norte", amount_minor=200)
     key = GroupKey("bar central", EXPENSE)
 
-    without_rule = preview_group(session, key, set(), create_rule=False)
-    default = preview_group(session, key, set(), create_rule=True)
-    shortened = preview_group(session, key, set(), create_rule=True, rule_pattern="bar")
+    without_rule = preview_group(
+        session, key, set(), transaction_type="expense", create_rule=False
+    )
+    default = preview_group(
+        session, key, set(), transaction_type="expense", create_rule=True
+    )
+    shortened = preview_group(
+        session,
+        key,
+        set(),
+        transaction_type="expense",
+        create_rule=True,
+        rule_pattern="bar",
+    )
 
     assert (without_rule.group_rows, without_rule.other_rows) == (ROWS, 0)
     assert (default.group_rows, default.other_rows) == (ROWS, 1)
@@ -272,6 +285,87 @@ def test_preview_counts_group_and_rule_matches_without_writing(
         session, key, _classification(food), create_rule=True, rule_pattern="bar"
     )
     assert (outcome.validated_count, outcome.rule_validated_count) == (ROWS, 2)
+
+
+@pytest.mark.parametrize(
+    ("direction", "amount_minor", "transaction_type"),
+    [(INCOME, 500, "expense"), (EXPENSE, -500, "refund")],
+)
+def test_group_type_against_direction_validates_without_a_rule(
+    session: Session,
+    direction: GroupDirection,
+    amount_minor: int,
+    transaction_type: str,
+) -> None:
+    """A type that disagrees with the group's sign validates it, without a rule."""
+    account = _account(session)
+    food = _category(session)
+    rows = _bulk_transactions(
+        session,
+        account=account,
+        description="shop",
+        count=ROWS,
+        amount_minor=amount_minor,
+    )
+    other = _transaction(
+        session, account=account, description="shop online", amount_minor=amount_minor
+    )
+    key = GroupKey("shop", direction)
+
+    preview = preview_group(
+        session, key, set(), transaction_type=transaction_type, create_rule=True
+    )
+    outcome = confirm_group(
+        session,
+        key,
+        GroupClassification(transaction_type=transaction_type, category_id=food.id),
+        create_rule=True,
+    )
+
+    assert (preview.group_rows, preview.other_rows) == (ROWS, 0)
+    assert (outcome.validated_count, outcome.rule_validated_count) == (ROWS, 0)
+    assert outcome.rule is None
+    assert session.scalar(select(func.count()).select_from(Rule)) == 0
+    for row in _refresh(session, rows):
+        assert row.status == TransactionStatus.VALIDATED.value
+        assert row.origin == ClassificationOrigin.MANUAL.value
+        assert row.transaction_type == transaction_type
+    assert _statuses(_refresh(session, [other])) == {TransactionStatus.PENDING.value}
+
+
+def test_preview_skips_rows_kept_by_an_opposite_direction_rule(
+    session: Session,
+) -> None:
+    """A row its old rule keeps is neither counted nor taken by the new rule."""
+    account = _account(session)
+    food = _category(session)
+    _bulk_transactions(session, account=account, description="shop", count=ROWS)
+    old_rule = _rule(
+        session, pattern="shop", category=food, transaction_type="refund", priority=5
+    )
+    kept = _transaction(
+        session,
+        account=account,
+        description="shop online",
+        status=TransactionStatus.VALIDATED,
+        origin=ClassificationOrigin.RULE,
+        category=food,
+        transaction_type=TransactionType.REFUND,
+    )
+    kept.rule_id = old_rule.id
+    kept.validated_by_rule = True
+    session.commit()
+    key = GroupKey("shop", EXPENSE)
+
+    preview = preview_group(
+        session, key, set(), transaction_type="expense", create_rule=True
+    )
+    outcome = confirm_group(session, key, _classification(food), create_rule=True)
+
+    assert preview.other_rows == 0
+    assert outcome.rule_validated_count == 0
+    (kept,) = _refresh(session, [kept])
+    assert kept.rule_id == old_rule.id
 
 
 def test_confirm_with_rule_uses_the_edited_pattern(session: Session) -> None:

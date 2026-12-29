@@ -156,7 +156,9 @@ other pending movements that contain it, and future imports too.
 A rule only matches movements of its own direction: an expense rule matches
 money out, an income or refund rule matches money in, and a savings rule
 matches either. A rule made from a refund never classifies later purchases
-from the same shop, and the reverse.
+from the same shop, and the reverse. If the type you choose does not match the
+movement's direction, Fiskal validates the movement but does not create the
+rule, and tells you so.
 
 **Many at once.** Set **View** to **By concept (guided)**. Movements with the
 same description are grouped. Choose type, category and cost center, then press

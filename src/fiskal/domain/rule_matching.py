@@ -120,7 +120,6 @@ def validate_condition(condition: RuleCondition) -> None:
             "amount range minimum must not exceed its maximum",
             "errors.rule.amount_range",
         )
-    _validate_direction_amount_bounds(condition)
     _validate_day_of_month(condition.day_of_month_min, "minimum")
     _validate_day_of_month(condition.day_of_month_max, "maximum")
     if (
@@ -131,27 +130,6 @@ def validate_condition(condition: RuleCondition) -> None:
         raise RuleValidationError(
             "day-of-month range minimum must not exceed its maximum",
             "errors.rule.day_range",
-        )
-
-
-def _validate_direction_amount_bounds(condition: RuleCondition) -> None:
-    """Reject explicit amount bounds that contradict the rule's direction."""
-    if condition.direction is RuleDirection.INFLOW:
-        contradicts = (
-            condition.amount_min_minor is not None and condition.amount_min_minor < 0
-        ) or (condition.amount_max_minor is not None and condition.amount_max_minor < 0)
-    elif condition.direction is RuleDirection.OUTFLOW:
-        contradicts = (
-            condition.amount_min_minor is not None and condition.amount_min_minor >= 0
-        ) or (
-            condition.amount_max_minor is not None and condition.amount_max_minor >= 0
-        )
-    else:
-        contradicts = False
-    if contradicts:
-        raise RuleValidationError(
-            "the rule's amount bounds contradict its own direction",
-            "errors.rule.amount_direction",
         )
 
 
@@ -299,6 +277,13 @@ def condition_matches(
         condition.day_of_month_min is None or day >= condition.day_of_month_min
     ) and (condition.day_of_month_max is None or day <= condition.day_of_month_max)
     return text_ok and amount_ok and day_ok
+
+
+def type_matches_amount(
+    transaction_type: TransactionType | str, amount_minor: int
+) -> bool:
+    """Return True when a rule of ``transaction_type`` can match ``amount_minor``."""
+    return _direction_matches(direction_for_type(transaction_type), amount_minor)
 
 
 def _direction_matches(direction: RuleDirection, amount_minor: int) -> bool:

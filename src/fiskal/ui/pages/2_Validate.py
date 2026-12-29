@@ -173,12 +173,15 @@ def _render_transaction(
                 pattern=pattern or None,
             )
             flash("success", translate("validate.validated"))
-            flash(
-                "success",
-                translate("validate.rule_created").format(
-                    count=outcome.validated_count
-                ),
-            )
+            if outcome.rule is None:
+                flash("warning", translate("validate.rule_type_mismatch"))
+            else:
+                flash(
+                    "success",
+                    translate("validate.rule_created").format(
+                        count=outcome.validated_count
+                    ),
+                )
         else:
             validate_transaction(
                 session,
