@@ -19,10 +19,15 @@ anywhere.
 
 ## 1. Before you start
 
-You need a statement file from your bank. Fiskal reads one format: the
-movements export of the Openbank web portal (`.xls`, `.html` or `.htm`). Do not
-open it and save it again; that breaks it. The export holds at most 1000
-movements, so export shorter periods for a busy account.
+You need a statement file from your bank. Fiskal reads two formats:
+
+- **Openbank**: the movements export of the web portal (`.xls`, `.html` or
+  `.htm`). Do not open it and save it again; that breaks it. The export holds
+  at most 1000 movements, so export shorter periods for a busy account.
+- **Revolut**: the CSV that Revolut's website produces when you choose
+  **Excel** for a period. On Revolut, open the account statement, pick the
+  period and choose the **Excel** download; do not open and re-save the CSV.
+  Fiskal reads the Spanish export.
 
 - **Movement**: one line of a statement.
 - **Pending**: not reviewed yet. **Validated**: reviewed and accepted.
@@ -95,12 +100,24 @@ deactivated either.
 
 1. Open **Import**.
 2. Choose the **Account**.
-3. Add the file in **Bank file**.
-4. Press **Import statement**.
+3. Choose the **Bank** (Openbank or Revolut).
+4. Add the file in **Bank file**.
+5. Press **Import statement**.
 
 The **Import summary** shows what was added. Read **Warnings** if any appear.
 **Still pending** is what you must review next. Importing a file twice is safe;
-nothing is duplicated.
+nothing is duplicated. For Revolut, rows in a currency other than EUR reject
+the file, and the account must be in EUR too; rows that are not completed, whose
+product is not the usual one, or whose type is not recognized are skipped and
+reported as warnings.
+
+A Revolut top-up counts as income until you import the account that paid for it
+and confirm the pair in **Validate**; then it is an internal transfer. A top-up
+with a fee may not be proposed as a pair, because the fee changes its amount and
+it no longer matches the card charge.
+
+A Revolut card refund is imported with the refund type, but your history or a
+rule can replace that type. If so, correct the **Type** by hand in **Validate**.
 
 To undo: **Revert an import** → choose it. You see how many movements will be
 deleted, how many are already validated and how many are paired as internal
@@ -260,7 +277,8 @@ it private. Fiskal cannot restore a backup yet; keep the file anyway.
 
 **Can I import a file twice?** Yes. Nothing is duplicated.
 
-**Can I use another bank?** Not yet. Only the Openbank export.
+**Can I use another bank?** Fiskal reads Openbank and Revolut exports. More
+banks will come later.
 
 **Can I edit an imported amount or date?** No. You can edit the note, type,
 category and cost center.
@@ -283,7 +301,8 @@ translated.
 |---|---|
 | `uv: command not found` | Install uv: [Installation](installation.md). |
 | Browser shows nothing | Open `http://localhost:8501`. If that port was busy when you started Fiskal, try `8502` and up. If you closed the tab and cannot find it, press `Ctrl+C` in the terminal and start Fiskal again. |
-| Upload refused or import error | Use the original Openbank file. Do not re-save it. |
+| Upload refused or import error | Use the original bank file (Openbank `.xls`/`.html` or Revolut `.csv`). Do not re-save it. |
+| Revolut import skipped rows | The import summary's **Warnings** list them (not completed, unusual product or unrecognized type). Only completed EUR rows are imported. |
 | "adds movements to the closed months" | **Month close** → **Reopen month**, import, then close again. |
 | "Create an account above…" | Create an account first (section 3). |
 | "Choose a category before confirming." | Pick a category, then **Validate**. |

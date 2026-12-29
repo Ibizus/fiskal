@@ -19,11 +19,16 @@ nada a ningún sitio.
 
 ## 1. Antes de empezar
 
-Necesitas un extracto de tu banco. Fiskal lee un solo formato: la exportación
-de movimientos del portal web de Openbank (`.xls`, `.html` o `.htm`). No lo
-abras para volver a guardarlo; se estropea. La exportación tiene como máximo
-1000 movimientos: si tu cuenta tiene mucha actividad, exporta periodos más
-cortos.
+Necesitas un extracto de tu banco. Fiskal lee dos formatos:
+
+- **Openbank**: la exportación de movimientos del portal web (`.xls`, `.html`
+  o `.htm`). No la abras para volver a guardarla; se estropea. La exportación
+  tiene como máximo 1000 movimientos: si tu cuenta tiene mucha actividad,
+  exporta periodos más cortos.
+- **Revolut**: el CSV que la web de Revolut produce al elegir **Excel** para
+  un periodo. En Revolut, abre el extracto de la cuenta, elige el periodo y
+  elige la descarga **Excel**; no abras y vuelvas a guardar el CSV. Fiskal lee
+  la exportación en español.
 
 - **Movimiento**: una línea del extracto.
 - **Pendiente**: sin revisar. **Validado**: revisado y aceptado.
@@ -99,12 +104,25 @@ por defecto de una cuenta activa.
 
 1. Abre **Importar**.
 2. Elige la **Cuenta**.
-3. Añade el archivo en **Archivo bancario**.
-4. Pulsa **Importar extracto**.
+3. Elige el **Banco** (Openbank o Revolut).
+4. Añade el archivo en **Archivo bancario**.
+5. Pulsa **Importar extracto**.
 
 El **Resumen de la importación** muestra lo añadido. Lee los **Avisos** si
 salen. **Aún pendientes** es lo que debes revisar ahora. Importar un archivo
-dos veces es seguro; nada se duplica.
+dos veces es seguro; nada se duplica. En Revolut, las filas en una moneda
+distinta del EUR rechazan el archivo, y la cuenta también debe estar en EUR; las
+filas no completadas, con un producto distinto del habitual o con un tipo no
+reconocido se omiten y se avisan.
+
+Una recarga de Revolut cuenta como ingreso hasta que importas la cuenta que la
+pagó y confirmas el par en **Validar**; entonces es una transferencia interna.
+Una recarga con comisión puede no proponerse como par, porque la comisión cambia
+su importe y ya no coincide con el cargo de la tarjeta.
+
+Un reembolso de tarjeta de Revolut se importa con el tipo reembolso, pero tu
+historial o una regla pueden cambiar ese tipo. Si ocurre, corrige el **Tipo** a
+mano en **Validar**.
 
 Para deshacer: **Revertir una importación** → elígela. Verás cuántos
 movimientos se borrarán, cuántos ya están validados y cuántos están emparejados
@@ -271,7 +289,8 @@ igualmente.
 
 **¿Puedo importar un archivo dos veces?** Sí. Nada se duplica.
 
-**¿Puedo usar otro banco?** Todavía no. Solo la exportación de Openbank.
+**¿Puedo usar otro banco?** Fiskal lee exportaciones de Openbank y Revolut.
+Habrá más bancos.
 
 **¿Puedo editar un importe o una fecha importados?** No. Puedes editar la nota,
 el tipo, la categoría y el centro de coste.
@@ -294,7 +313,8 @@ traducen.
 |---|---|
 | `uv: command not found` | Instala uv: [instalación](installation.es.md). |
 | El navegador no muestra nada | Abre `http://localhost:8501`. Si ese puerto estaba ocupado al arrancar Fiskal, prueba con `8502` en adelante. Si cerraste la pestaña y no la encuentras, pulsa `Ctrl+C` en la terminal y arranca Fiskal otra vez. |
-| Subida rechazada o error al importar | Usa el archivo original de Openbank. No lo vuelvas a guardar. |
+| Subida rechazada o error al importar | Usa el archivo original del banco (Openbank `.xls`/`.html` o Revolut `.csv`). No lo vuelvas a guardar. |
+| Revolut omite filas al importar | Los **Avisos** del resumen las listan (no completadas, producto inusual o tipo no reconocido). Solo se importan las filas completadas en EUR. |
 | «añade movimientos a los meses cerrados» | **Cierre de mes** → **Reabrir mes**, importa y vuelve a cerrar. |
 | «Crea una cuenta arriba…» | Crea primero una cuenta (sección 3). |
 | «Elige una categoría antes de confirmar.» | Elige una categoría y pulsa **Validar**. |

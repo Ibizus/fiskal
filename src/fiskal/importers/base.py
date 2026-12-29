@@ -17,6 +17,7 @@ from datetime import date
 from typing import ClassVar, Final
 from uuid import UUID
 
+from fiskal.domain.enums import TransactionType
 from fiskal.domain.errors import KeyedError
 from fiskal.domain.transfer_pairing import PairProposal
 
@@ -39,14 +40,37 @@ class ImportedTransaction:
     balance_minor: int
     identity_key: str
     truncated: bool
+    # Optional movement kind a bank importer already knows from its format
+    # (for example a card refund). When unset the import service derives the
+    # type from the amount sign, which is the default for Openbank.
+    transaction_type: TransactionType | None = None
+
+
+@dataclass(frozen=True)
+class ParserWarning:
+    """A translatable notice about ``count`` rows of a file.
+
+    The interface shows the translated text for ``key``, filled with ``count``.
+    """
+
+    key: str
+    count: int
 
 
 @dataclass(frozen=True)
 class ParsedStatement:
-    """The result of parsing one bank file, before any persistence."""
+    """The result of parsing one bank file, before any persistence.
+
+    ``warnings`` carries row-level notices a parser decided to surface (for
+    example rows that were skipped as unsupported) without failing the file.
+    ``currency_code`` is the currency the file states, or ``None`` when the
+    format does not state one.
+    """
 
     account_hint: str | None
     transactions: tuple[ImportedTransaction, ...]
+    warnings: tuple[ParserWarning, ...] = ()
+    currency_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -71,7 +95,7 @@ class ImportSummary:
     new_count: int
     duplicate_count: int
     truncated_count: int
-    warnings: tuple[str, ...]
+    warnings: tuple[str | ParserWarning, ...]
     near_duplicates: tuple[NearDuplicate, ...]
     proposed_pair_count: int = 0
     classified_by_rule: int = 0

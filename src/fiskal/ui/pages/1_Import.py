@@ -10,7 +10,9 @@ from fiskal.importers import (
     ImporterError,
     ImportRevertError,
     OpenbankImporter,
+    ParserWarning,
     RevertImpact,
+    RevolutImporter,
     import_statement,
     preview_revert,
     revert_import,
@@ -34,7 +36,16 @@ from fiskal.ui.language import apply_profile_language
 from fiskal.ui.messages import error_text, flash, show_flashes
 from fiskal.ui.session import open_session
 
-_ALLOWED_TYPES = ["xls", "html", "htm"]
+_ALLOWED_TYPES = ["xls", "html", "htm", "csv"]
+
+_BANK_IMPORTERS = {
+    "openbank": OpenbankImporter,
+    "revolut": RevolutImporter,
+}
+
+
+def _bank_label(bank: str) -> str:
+    return translate(f"import.bank.{bank}")
 
 
 def _account_label(account: object) -> str:
@@ -51,6 +62,12 @@ def _import_label(import_row: object) -> str:
     if imported_at:
         return f"{file_name} — {imported_at:%Y-%m-%d %H:%M}"
     return str(file_name)
+
+
+def _warning_text(warning: str | ParserWarning) -> str:
+    if isinstance(warning, ParserWarning):
+        return translate(warning.key).format(count=warning.count)
+    return warning
 
 
 def _render_summary(summary: ImportSummary) -> None:
@@ -79,7 +96,7 @@ def _render_summary(summary: ImportSummary) -> None:
     if summary.warnings:
         st.subheader(translate("import.warnings"))
         for warning in summary.warnings:
-            st.write(f"- {warning}")
+            st.write(f"- {_warning_text(warning)}")
 
 
 def _render_new_holder(session: Session) -> None:
@@ -165,6 +182,13 @@ def _render_import(session: Session) -> None:
         format_func=_account_label,
         key="import_account",
     )
+    banks = sorted(_BANK_IMPORTERS)
+    bank = st.selectbox(
+        translate("import.bank"),
+        banks,
+        format_func=_bank_label,
+        key="import_bank",
+    )
     uploaded = st.file_uploader(
         translate("import.upload"),
         type=_ALLOWED_TYPES,
@@ -174,7 +198,7 @@ def _render_import(session: Session) -> None:
         try:
             result = import_statement(
                 session,
-                OpenbankImporter(),
+                _BANK_IMPORTERS[bank](),
                 account,
                 uploaded.name,
                 uploaded.getvalue(),

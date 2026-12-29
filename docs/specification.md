@@ -35,7 +35,7 @@ Principles:
 
 The v1 core is limited to:
 
-- importing downloaded bank statements (first supported format: Openbank),
+- importing downloaded bank statements (supported formats: Openbank and Revolut),
 - classifying transactions with deterministic rules and history,
 - reviewing them in a validation queue,
 - maintaining transactions, manual entries and recurring templates, and
@@ -200,7 +200,7 @@ local profile. All display text is a translation key.
 Every importer is idempotent: loading the same file, or overlapping periods,
 duplicates nothing.
 
-### Bank statement (first implementation: Openbank)
+### Bank statement (Openbank)
 
 The Openbank export is an HTML table saved with an `.xls` extension, encoded in
 `iso-8859-1`, with ten physical columns of which five are always-empty spacer
@@ -245,6 +245,45 @@ detected by content, not hard-coded.
   both already masked); nothing is created or modified, and neither text is
   written to logs or error messages.
 
+### Bank statement (Revolut)
+
+The Revolut statement is the CSV that Revolut's website produces when "Excel"
+is chosen for a period: UTF-8 without a byte-order mark, comma separated, dot
+decimal, with a Spanish header row (`Tipo`, `Producto`, `Fecha de inicio`,
+`Fecha de finalización`, `Descripción`, `Importe`, `Comisión`, `Divisa`,
+`State`, `Saldo`).
+
+- Parsing: decode as UTF-8 and parse with the standard library's `csv` module;
+  an unrecognized header (for example an English export) is rejected, never
+  misparsed.
+- Dates: `YYYY-MM-DD HH:MM:SS`. Rows are not sorted by date; the running
+  balance is consistent only when rows are ordered by the end date, so the end
+  date (`Fecha de finalización`) is the booking date and becomes
+  `operation_date`. The start date (`Fecha de inicio`) is kept as `value_date`.
+- Amounts: signed dot-decimal text (`-45.60`), parsed to integer minor units.
+  `Comisión` is an extra cost folded into the row's amount
+  (`amount = importe - comisión`), so the movement keeps a single cash-effective
+  amount and the running balance keeps chaining.
+- Ordering: the file order is arbitrary; rows are emitted in booking date order,
+  newest first. Rows booked in the same second are ordered by chaining their
+  running balance.
+- Account selection: the statement has no account identifier, so the account
+  hint is `None` and the user picks the account. Identity uses the same fields
+  as Openbank (operation date, value date, masked description, amount, balance)
+  plus the in-file occurrence counter, which is order-independent.
+- Movement kinds: `Pago con tarjeta` and `Cajero` are expenses, `Transferir`
+  keeps its sign, `Recargas` stays a positive inflow so the internal-transfer
+  pairing proposes it against the card charge in the other account, and
+  `Reembolso de tarjeta` is marked `refund` so it nets against its category. A
+  top-up is an internal transfer only once its pair is confirmed; until then it
+  is income. A top-up with a non-zero fee may not pair automatically, because
+  the folded amount differs from the card charge.
+  An unknown `Tipo` is reported and the row is skipped, never guessed.
+- Unobserved values: a row whose `Divisa` is not `EUR` rejects the file (accounts
+  are single-currency), and so does choosing an account in another currency; a
+  row whose `State` is not `COMPLETADO` or whose `Producto` is not `Actual` is
+  skipped and reported rather than imported silently.
+
 ### Import summary
 
 After reading any file the importer reports:
@@ -253,7 +292,8 @@ After reading any file the importer reports:
 - total line count,
 - how many rows are new and how many were already loaded,
 - how many of the new rows have a proposed internal-transfer counterpart in
-  another account, and
+  another account,
+- how many rows were skipped as unsupported, and why, and
 - a balance-continuity warning when the check fails.
 
 An alert is raised when the file adds no new transaction, which catches wrong
@@ -378,12 +418,12 @@ Account is a first-class entity from day one: every import and transaction
 belongs to an account, and balance continuity is checked per account. The
 default view of Overview, Reports, Transactions and Validate merges all accounts
 of the profile, with a filter to show one or several accounts. Every import
-names its account; the importer proposes it from the account code in the
-statement header, storing only the last four digits as a hint and never the
-full number, and the user confirms. Automatic pairing of both sides of an
-internal transfer between the user's own accounts is part of the core,
-scheduled right after the importer, so merged views do not double count
-transfers.
+names its account. When the statement carries an account code, the importer
+proposes the account from it, storing only the last four digits as a hint and
+never the full number, and the user confirms; otherwise the user picks it.
+Automatic pairing of both sides of an internal transfer between the user's own
+accounts is part of the core, scheduled right after the importer, so merged
+views do not double count transfers.
 
 A cash account (``is_cash``) has no bank import. It exists for manual entries
 and recurring templates, and it is excluded from balances and balance
@@ -420,8 +460,8 @@ Transactions filters cover the need.
 
 Six Streamlit pages in the core:
 
-1. **Import**: select or confirm the account proposed from the statement
-   header; upload files; summary of rows read, new, duplicated, date range,
+1. **Import**: select or confirm the account; choose the bank; upload files;
+   summary of rows read, new, duplicated, date range, skipped rows,
    balance-continuity warning and queue size.
 2. **Validate**: pending queue with preselected suggestion; default view merges
    all accounts, with a filter for one or several accounts; inline editing of
@@ -615,6 +655,9 @@ Data never leaves the user's machine in v1.
 
 - [ ] A real Openbank file imports correctly, with correct dates, amounts and
       balances.
+- [ ] A real Revolut CSV (Excel export) imports correctly, with correct dates,
+      amounts, fees and movement kinds, and top-ups feed internal-transfer
+      pairing.
 - [ ] Re-importing the same or an overlapping file creates zero duplicates; a
       differing description only warns.
 - [ ] The import summary reports first and last date, total lines, new and

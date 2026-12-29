@@ -38,6 +38,7 @@ from fiskal.db.models import (
 from fiskal.db.session import build_session_factory
 from fiskal.domain.enums import CategoryKind, TransactionStatus, TransactionType
 from fiskal.i18n import set_active_locale, translate
+from fiskal.importers import ImportSummary, ParserWarning
 from fiskal.month_close import close_month
 from fiskal.profile_settings import get_language, set_language
 from fiskal.reports.recurring_charges import load_detection_settings
@@ -590,6 +591,36 @@ def test_import_revert_requires_selection_and_confirmation(
     assert any(s.value.startswith("Import reverted:") for s in app.toast)
     with factory() as session:
         assert session.execute(select(Import)).first() is None
+
+
+def test_import_page_translates_skipped_row_warnings(isolated_profile: Path) -> None:
+    """Skipped-row warnings appear with their count in the profile's language."""
+    _seed_import(isolated_profile)
+    with build_session_factory(_profile_url(isolated_profile))() as session:
+        set_language(session, "es")
+    app = AppTest.from_file(str(PAGES_DIR / "1_Import.py"))
+    app.session_state["import_summary"] = ImportSummary(
+        first_transaction_date=None,
+        last_transaction_date=None,
+        rows_read=0,
+        new_count=0,
+        duplicate_count=0,
+        truncated_count=0,
+        warnings=(
+            ParserWarning("import.warning.skipped_state", 2),
+            ParserWarning("import.warning.skipped_type", 3),
+        ),
+        near_duplicates=(),
+    )
+    try:
+        app.run()
+    finally:
+        set_active_locale("en")
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    shown = [m.value for m in app.markdown]
+    assert "- 2 fila(s) omitida(s): el movimiento no está completado." in shown
+    assert "- 3 fila(s) omitida(s): el tipo no se reconoce." in shown
 
 
 def test_import_page_reports_empty_holder(isolated_profile: Path) -> None:

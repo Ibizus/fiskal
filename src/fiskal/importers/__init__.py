@@ -15,8 +15,10 @@ from fiskal.importers.base import (
     ImportSummary,
     NearDuplicate,
     ParsedStatement,
+    ParserWarning,
 )
 from fiskal.importers.openbank import OpenbankImporter
+from fiskal.importers.revolut import RevolutImporter
 from fiskal.importers.service import (
     RevertImpact,
     import_statement,
@@ -34,6 +36,8 @@ __all__ = [
     "NearDuplicate",
     "OpenbankImporter",
     "ParsedStatement",
+    "ParserWarning",
+    "RevolutImporter",
     "RevertImpact",
     "import_statement",
     "preview_revert",
