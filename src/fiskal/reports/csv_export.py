@@ -30,25 +30,27 @@ def format_decimal(amount_minor: int) -> str:
     return f"{sign}{whole}.{fraction:02d}"
 
 
-def category_name(category: Category | None) -> str:
-    """Return the English display name for a category."""
+def category_name(category: Category | None, locale: str | None = _ENGLISH) -> str:
+    """Return a category's display name; ``None`` uses the active locale."""
     if category is None:
         return ""
     if category.custom_name:
         return category.custom_name
     if category.name_key:
-        return translate(category.name_key, _ENGLISH)
+        return translate(category.name_key, locale)
     return ""
 
 
-def cost_center_name(cost_center: CostCenter | None) -> str:
-    """Return the English display name for a cost center."""
+def cost_center_name(
+    cost_center: CostCenter | None, locale: str | None = _ENGLISH
+) -> str:
+    """Return a cost center's display name; ``None`` uses the active locale."""
     if cost_center is None:
-        return translate("reports.no_cost_center", _ENGLISH)
+        return translate("reports.no_cost_center", locale)
     if cost_center.custom_name:
         return cost_center.custom_name
     if cost_center.name_key:
-        return translate(cost_center.name_key, _ENGLISH)
+        return translate(cost_center.name_key, locale)
     return ""
 
 

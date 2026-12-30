@@ -96,6 +96,18 @@ deactivated either.
 
 ## 5. Monthly routine
 
+### Home quick summary
+
+**Home** shows a quick summary above the links: a pie of your expenses (net of
+refunds) split by **Category** or **Cost center**, and a **Balance** chart of
+income minus expenses per month, with bars green when income exceeds expenses
+and red otherwise. Choose **Year to date** (January through today) or
+**Last month** (only the previous month); both charts follow the selected
+period. Categories or cost centers whose refunds exceed their expenses are
+listed under the pie instead of drawn. The figures follow the same rules as
+Reports: only validated movements, refunds net against their category, and
+savings, investments and internal transfers are left out.
+
 ### Import a statement
 
 1. Open **Import**.
