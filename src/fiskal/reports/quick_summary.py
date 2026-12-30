@@ -24,32 +24,33 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from fiskal.db.models import Category, CostCenter
-from fiskal.i18n import translate
 from fiskal.reports.cost_centers import build_cost_center_report
+from fiskal.reports.csv_export import category_name, cost_center_name
 from fiskal.reports.helpers import TransactionFilter, date_range_shortcut
 from fiskal.reports.views import ReportView
-from fiskal.reports.yearly_summary import YearlySummary, build_yearly_report
+from fiskal.reports.yearly_summary import (
+    YearlyReport,
+    YearlySummary,
+    build_yearly_report,
+)
 
 YEAR_TO_DATE = "year_to_date"
 LAST_MONTH = "last_month"
-MONTHS_PER_YEAR = 12
-OTHER_SLICE_THRESHOLD = 0.05
 
 
 @dataclass(frozen=True)
 class PeriodWindow:
-    """The inclusive date window and reference year/month of a quick period.
+    """The inclusive date window and year of a quick period.
 
-    The balance chart shows the months of ``reference_year`` from January
-    through ``reference_month`` (1-12), so "last month" in January still shows
-    the previous year's completed months.
+    Both charts cover exactly this window: January through today for "year to
+    date", and only the previous calendar month for "last month". The window
+    never crosses a year, so ``reference_year`` is the year of both dates.
     """
 
     key: str
     from_date: date
     to_date: date
     reference_year: int
-    reference_month: int
 
 
 def period_window(key: str, today: date) -> PeriodWindow:
@@ -64,7 +65,6 @@ def period_window(key: str, today: date) -> PeriodWindow:
             from_date=date(today.year, 1, 1),
             to_date=today,
             reference_year=today.year,
-            reference_month=today.month,
         )
     if key == LAST_MONTH:
         from_date, to_date = date_range_shortcut("last_month", today)
@@ -73,7 +73,6 @@ def period_window(key: str, today: date) -> PeriodWindow:
             from_date=from_date,
             to_date=to_date,
             reference_year=from_date.year,
-            reference_month=from_date.month,
         )
     raise ValueError(f"Unknown period key: {key}")
 
@@ -100,24 +99,17 @@ class SliceSet:
     slices: tuple[ExpenseSlice, ...]
 
 
-def _category_label(category: Category | None) -> str:
-    if category is None:
-        return ""
-    if category.custom_name:
-        return category.custom_name
-    if category.name_key:
-        return translate(category.name_key)
-    return ""
-
-
-def _cost_center_label(cost_center: CostCenter | None) -> str:
-    if cost_center is None:
-        return translate("reports.no_cost_center")
-    if cost_center.custom_name:
-        return cost_center.custom_name
-    if cost_center.name_key:
-        return translate(cost_center.name_key)
-    return ""
+def _window_report(session: Session, window: PeriodWindow) -> YearlyReport:
+    """Return the yearly summary (cash view) narrowed to ``window``."""
+    return build_yearly_report(
+        session,
+        window.reference_year,
+        view=ReportView.CASH,
+        filters=TransactionFilter(
+            operation_date_from=window.from_date,
+            operation_date_to=window.to_date,
+        ),
+    )
 
 
 def expense_slice_sets_by_category(
@@ -129,16 +121,7 @@ def expense_slice_sets_by_category(
     slices agree with the yearly summary table's category totals for those
     months.
     """
-    filters = TransactionFilter(
-        operation_date_from=window.from_date,
-        operation_date_to=window.to_date,
-    )
-    report = build_yearly_report(
-        session,
-        window.reference_year,
-        view=ReportView.CASH,
-        filters=filters,
-    )
+    report = _window_report(session, window)
     categories = {
         category.id: category
         for category in session.execute(select(Category)).scalars()
@@ -149,7 +132,7 @@ def expense_slice_sets_by_category(
             slices=tuple(
                 ExpenseSlice(
                     key=line.category_id,
-                    label=_category_label(categories.get(line.category_id)),
+                    label=category_name(categories.get(line.category_id), None),
                     amount_minor=line.total_minor,
                 )
                 for line in summary.expense_lines
@@ -157,6 +140,7 @@ def expense_slice_sets_by_category(
             ),
         )
         for summary in report.summaries
+        if summary.expense_lines or summary.income_lines
     )
 
 
@@ -184,7 +168,7 @@ def expense_slice_sets_by_cost_center(
             slices=tuple(
                 ExpenseSlice(
                     key=line.cost_center_id,
-                    label=_cost_center_label(cost_centers.get(line.cost_center_id)),
+                    label=cost_center_name(cost_centers.get(line.cost_center_id), None),
                     amount_minor=line.expense_minor,
                 )
                 for line in summary.lines
@@ -197,10 +181,11 @@ def expense_slice_sets_by_cost_center(
 
 @dataclass(frozen=True)
 class MonthlyBalance:
-    """One currency's monthly income minus expenses for a reference year.
+    """One currency's monthly income minus expenses inside a period window.
 
-    ``months`` holds twelve signed balances, index 0 for January. Expenses are
-    net of refunds, so each value is income plus the (negative) net expense.
+    ``months`` holds one signed balance per month of the window, starting at
+    the month of ``from_date``. Expenses are net of refunds, so each value is
+    income plus the (negative) net expense.
     """
 
     currency_code: str
@@ -210,22 +195,21 @@ class MonthlyBalance:
 def monthly_balances(
     session: Session, window: PeriodWindow
 ) -> tuple[MonthlyBalance, ...]:
-    """Return income minus expenses per month for ``window.reference_year``.
+    """Return income minus expenses per month inside ``window``.
 
-    Built from the yearly summary (cash view) for the whole reference year, so
-    the bars are the summary's monthly income and net-expense columns summed.
+    Built from the yearly summary (cash view) narrowed to the window, so the
+    bars are the summary's monthly income and net-expense columns summed. A
+    currency without income or expenses in the window has no entry.
     """
-    report = build_yearly_report(
-        session,
-        window.reference_year,
-        view=ReportView.CASH,
-    )
+    report = _window_report(session, window)
     return tuple(
         MonthlyBalance(
             currency_code=summary.currency_code,
             months=tuple(
                 _monthly_balance(summary, month_index)
-                for month_index in range(MONTHS_PER_YEAR)
+                for month_index in range(
+                    window.from_date.month - 1, window.to_date.month
+                )
             ),
         )
         for summary in report.summaries
@@ -249,58 +233,26 @@ class PieSlice:
 
 @dataclass(frozen=True)
 class Pie:
-    """A grouped pie plus the net refunds the pie never draws."""
+    """The drawable slices plus the net refunds the pie never draws."""
 
     slices: tuple[PieSlice, ...]
     net_refunds: tuple[ExpenseSlice, ...]
-    threshold: float
-    grouped_count: int
 
 
-def build_pie(
-    slices: tuple[ExpenseSlice, ...],
-    other_label: str,
-    *,
-    threshold: float = OTHER_SLICE_THRESHOLD,
-) -> Pie:
-    """Turn signed ``slices`` into a grouped pie of positive magnitudes.
+def build_pie(slices: tuple[ExpenseSlice, ...]) -> Pie:
+    """Turn signed ``slices`` into positive magnitudes, largest first.
 
-    A slice whose magnitude is below ``threshold`` of the total is merged into
-    one "other" slice labelled ``other_label``. A positive slice (a net refund)
-    is never drawn and is returned in ``net_refunds`` for a note.
+    A positive slice (a net refund) is never drawn and is returned in
+    ``net_refunds`` for a note.
     """
-    net_refunds = tuple(slice_ for slice_ in slices if slice_.amount_minor > 0)
     expenses = sorted(
         (slice_ for slice_ in slices if slice_.amount_minor < 0),
         key=lambda slice_: slice_.amount_minor,
     )
-    if not expenses:
-        return Pie(
-            slices=(),
-            net_refunds=net_refunds,
-            threshold=threshold,
-            grouped_count=0,
-        )
-    total = sum(-slice_.amount_minor for slice_ in expenses)
-    kept: list[PieSlice] = []
-    grouped: list[PieSlice] = []
-    for slice_ in expenses:
-        magnitude = -slice_.amount_minor
-        item = PieSlice(label=slice_.label, amount_minor=magnitude)
-        if magnitude / total >= threshold:
-            kept.append(item)
-        else:
-            grouped.append(item)
-    if grouped:
-        kept.append(
-            PieSlice(
-                label=other_label,
-                amount_minor=sum(item.amount_minor for item in grouped),
-            )
-        )
     return Pie(
-        slices=tuple(kept),
-        net_refunds=net_refunds,
-        threshold=threshold,
-        grouped_count=len(grouped),
+        slices=tuple(
+            PieSlice(label=slice_.label, amount_minor=-slice_.amount_minor)
+            for slice_ in expenses
+        ),
+        net_refunds=tuple(slice_ for slice_ in slices if slice_.amount_minor > 0),
     )

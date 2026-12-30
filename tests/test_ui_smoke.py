@@ -188,7 +188,9 @@ def test_home_quick_summary_empty_profile(isolated_profile: Path) -> None:
     assert "Quick summary" in [s.value for s in app.subheader]
     assert app.radio(key="home_quick_period").value == "year_to_date"
     assert app.radio(key="home_quick_breakdown").value == "category"
-    assert "No movements in this period yet." in [info.value for info in app.info]
+    assert "No validated income or expenses in this period yet." in [
+        info.value for info in app.info
+    ]
 
 
 def test_home_quick_summary_renders_charts(isolated_profile: Path) -> None:
@@ -199,9 +201,30 @@ def test_home_quick_summary_renders_charts(isolated_profile: Path) -> None:
 
     assert not app.exception, f"App raised an exception: {app.exception}"
     assert "Quick summary" in [s.value for s in app.subheader]
-    assert "No movements in this period yet." not in [info.value for info in app.info]
+    assert "No validated income or expenses in this period yet." not in [
+        info.value for info in app.info
+    ]
     app.radio(key="home_quick_breakdown").set_value("cost_center").run()
     assert not app.exception, f"App raised an exception: {app.exception}"
+
+
+def test_home_quick_summary_fully_refunded_expense(isolated_profile: Path) -> None:
+    """A zero balance is still charted and the pie says there is no net expense."""
+    _seed_home_summary(isolated_profile)
+    with build_session_factory(_profile_url(isolated_profile))() as session:
+        for txn in session.query(Transaction):
+            if txn.transaction_type == TransactionType.INCOME.value:
+                session.delete(txn)
+            elif txn.transaction_type == TransactionType.REFUND.value:
+                txn.amount_minor = 1000
+        session.commit()
+
+    app = AppTest.from_file(str(LAUNCHER)).run()
+
+    assert not app.exception, f"App raised an exception: {app.exception}"
+    assert "EUR: No net expenses in this period." in [c.value for c in app.caption]
+    assert len(app.get("vega_lite_chart")) == 1
+    assert not app.info
 
 
 @pytest.mark.parametrize(

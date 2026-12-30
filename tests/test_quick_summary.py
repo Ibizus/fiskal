@@ -36,8 +36,6 @@ from tests.support.factories import (
 
 TODAY = date(2026, 12, 30)
 YEAR = TODAY.year
-DECEMBER = 12
-NOVEMBER = 11
 TWELVE_MONTHS = 12
 
 
@@ -95,7 +93,6 @@ def test_period_window_year_to_date() -> None:
     assert window.from_date == date(2026, 1, 1)
     assert window.to_date == TODAY
     assert window.reference_year == YEAR
-    assert window.reference_month == DECEMBER
 
 
 def test_period_window_last_month_inside_the_year() -> None:
@@ -105,7 +102,6 @@ def test_period_window_last_month_inside_the_year() -> None:
     assert window.from_date == date(2026, 11, 1)
     assert window.to_date == date(2026, 11, 30)
     assert window.reference_year == YEAR
-    assert window.reference_month == NOVEMBER
 
 
 def test_period_window_last_month_backs_over_new_year() -> None:
@@ -115,7 +111,6 @@ def test_period_window_last_month_backs_over_new_year() -> None:
     assert window.from_date == date(2026, 12, 1)
     assert window.to_date == date(2026, 12, 31)
     assert window.reference_year == YEAR
-    assert window.reference_month == DECEMBER
 
 
 def test_period_window_rejects_unknown_key() -> None:
@@ -414,22 +409,94 @@ def test_monthly_balances_leave_savings_and_transfers_out(session: Session) -> N
     balances = monthly_balances(session, window)
 
     assert len(balances) == 0
+    assert expense_slice_sets_by_category(session, window) == ()
 
 
-def test_build_pie_groups_small_slices_into_other() -> None:
-    """Slices below the threshold merge into one Other slice."""
-    slices = (
-        ExpenseSlice(key=None, label="A", amount_minor=-8000),
-        ExpenseSlice(key=None, label="B", amount_minor=-1000),
-        ExpenseSlice(key=None, label="C", amount_minor=-900),
-        ExpenseSlice(key=None, label="D", amount_minor=-100),
+def test_monthly_balances_stop_at_the_reference_day(session: Session) -> None:
+    """A movement later in the current month is in neither chart."""
+    account = _account(session)
+    food = _expense_category(session)
+    work = _income_category(session)
+    window = period_window(YEAR_TO_DATE, date(2026, 3, 5))
+    counted_expense = -700
+    for amount, day, category, kind in (
+        (counted_expense, 5, food, TransactionType.EXPENSE),
+        (-900, 20, food, TransactionType.EXPENSE),
+        (5000, 28, work, TransactionType.INCOME),
+    ):
+        _validated(
+            session,
+            account,
+            category,
+            amount,
+            operation_date=date(2026, 3, day),
+            transaction_type=kind,
+        )
+
+    (balance,) = monthly_balances(session, window)
+    (slice_set,) = expense_slice_sets_by_category(session, window)
+
+    assert balance.months == (0, 0, counted_expense)
+    assert [s.amount_minor for s in slice_set.slices] == [counted_expense]
+
+
+def test_monthly_balances_last_month_covers_only_that_month(session: Session) -> None:
+    """The last-month balance holds one month and no neighbours."""
+    account = _account(session)
+    work = _income_category(session)
+    november_income = 2000
+    for amount, month in ((1000, 10), (november_income, 11), (4000, 12)):
+        _validated(
+            session,
+            account,
+            work,
+            amount,
+            operation_date=date(2026, month, 1),
+            transaction_type=TransactionType.INCOME,
+        )
+
+    (balance,) = monthly_balances(session, period_window(LAST_MONTH, TODAY))
+
+    assert balance.months == (november_income,)
+
+
+def test_labels_follow_the_active_locale(session: Session) -> None:
+    """Pie labels use the interface language, not the CSV export's English."""
+    i18n.set_active_locale("es")
+    account = _account(session)
+    food = _expense_category(session)
+    window = period_window(YEAR_TO_DATE, TODAY)
+    _validated(
+        session,
+        account,
+        food,
+        -1000,
+        operation_date=date(2026, 2, 1),
+        transaction_type=TransactionType.EXPENSE,
     )
 
-    pie = build_pie(slices, "Other")
+    (by_category,) = expense_slice_sets_by_category(session, window)
+    (by_center,) = expense_slice_sets_by_cost_center(session, window)
 
-    assert [s.label for s in pie.slices] == ["A", "B", "C", "Other"]
-    assert [s.amount_minor for s in pie.slices] == [8000, 1000, 900, 100]
-    assert pie.grouped_count == 1
+    assert by_category.slices[0].label == i18n.translate("category.food", "es")
+    assert by_center.slices[0].label == i18n.translate("reports.no_cost_center", "es")
+
+
+def test_build_pie_draws_every_net_expense() -> None:
+    """Every net expense is its own slice, however small, largest first."""
+    slices = (
+        ExpenseSlice(key=None, label="Small", amount_minor=-1),
+        ExpenseSlice(key=None, label="Large", amount_minor=-9000),
+        ExpenseSlice(key=None, label="Medium", amount_minor=-100),
+    )
+
+    pie = build_pie(slices)
+
+    assert [(s.label, s.amount_minor) for s in pie.slices] == [
+        ("Large", 9000),
+        ("Medium", 100),
+        ("Small", 1),
+    ]
     assert pie.net_refunds == ()
 
 
@@ -440,32 +507,16 @@ def test_build_pie_keeps_net_refunds_out_of_the_pie() -> None:
         ExpenseSlice(key=None, label="Groceries", amount_minor=-1000),
     )
 
-    pie = build_pie(slices, "Other")
+    pie = build_pie(slices)
 
     assert [s.label for s in pie.slices] == ["Groceries"]
     assert [s.label for s in pie.net_refunds] == ["Dining"]
     assert [s.amount_minor for s in pie.net_refunds] == [200]
 
 
-def test_build_pie_all_below_threshold_collapses_to_other() -> None:
-    """When every slice is small, the pie shows a single Other slice."""
-    slice_count = 21
-    slices = tuple(
-        ExpenseSlice(key=None, label=f"S{i}", amount_minor=-100)
-        for i in range(slice_count)
-    )
-
-    pie = build_pie(slices, "Other")
-
-    assert [s.label for s in pie.slices] == ["Other"]
-    assert [s.amount_minor for s in pie.slices] == [slice_count * 100]
-    assert pie.grouped_count == slice_count
-
-
 def test_build_pie_empty() -> None:
-    """No slices produce an empty pie without an Other slice."""
-    pie = build_pie((), "Other")
+    """No slices produce an empty pie."""
+    pie = build_pie(())
 
     assert pie.slices == ()
     assert pie.net_refunds == ()
-    assert pie.grouped_count == 0

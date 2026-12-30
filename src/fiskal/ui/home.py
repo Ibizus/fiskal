@@ -81,23 +81,6 @@ def _pie_chart(pie: Pie, currency_code: str) -> None:
     st.altair_chart(chart, use_container_width=True)
 
 
-def _pie_table(pie: Pie, currency_code: str, breakdown: str) -> None:
-    label_header = (
-        translate("transactions.category")
-        if breakdown == "category"
-        else translate("transactions.cost_center")
-    )
-    amount_header = translate("transactions.total_expenses")
-    rows = [
-        {
-            label_header: slice_.label,
-            amount_header: format_minor(slice_.amount_minor, currency_code),
-        }
-        for slice_ in pie.slices
-    ]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
-
-
 def _net_refund_items(pie: Pie, currency_code: str) -> str:
     return ", ".join(
         f"{slice_.label} {format_minor(slice_.amount_minor, currency_code)}"
@@ -112,7 +95,7 @@ def _balance_chart(line: MonthlyBalance, window: PeriodWindow) -> None:
             "balance": amount / 100,
             "amount": format_minor(amount, line.currency_code),
         }
-        for month, amount in enumerate(line.months[: window.reference_month], start=1)
+        for month, amount in enumerate(line.months, start=window.from_date.month)
     ]
     chart = (
         alt.Chart(alt.Data(values=rows))
@@ -139,23 +122,18 @@ def _breakdown_slice_sets(
     return expense_slice_sets_by_category(session, window)
 
 
-def _render_pie_section(slice_sets: tuple[SliceSet, ...], breakdown: str) -> None:
+def _render_pie_section(slice_sets: tuple[SliceSet, ...]) -> None:
     if not slice_sets:
-        st.info(translate("home.quick.no_data"))
+        st.info(translate("home.quick.no_expenses"))
         return
     for slice_set in slice_sets:
-        pie = build_pie(slice_set.slices, translate("home.quick.other"))
-        if not pie.slices and not pie.net_refunds:
-            st.caption(f"{slice_set.currency_code}: {translate('home.quick.no_data')}")
-            continue
-        st.caption(slice_set.currency_code)
-        _pie_chart(pie, slice_set.currency_code)
-        _pie_table(pie, slice_set.currency_code, breakdown)
-        if pie.grouped_count:
+        pie = build_pie(slice_set.slices)
+        if pie.slices:
+            st.caption(slice_set.currency_code)
+            _pie_chart(pie, slice_set.currency_code)
+        else:
             st.caption(
-                translate("home.quick.other_note").format(
-                    percent=int(pie.threshold * 100)
-                )
+                f"{slice_set.currency_code}: {translate('home.quick.no_expenses')}"
             )
         if pie.net_refunds:
             st.caption(
@@ -168,14 +146,7 @@ def _render_pie_section(slice_sets: tuple[SliceSet, ...], breakdown: str) -> Non
 def _render_balance_section(
     balances: tuple[MonthlyBalance, ...], window: PeriodWindow
 ) -> None:
-    if not balances:
-        st.info(translate("home.quick.no_data"))
-        return
-    visible_months = window.reference_month
     for line in balances:
-        if not any(line.months[:visible_months]):
-            st.caption(f"{line.currency_code}: {translate('home.quick.no_data')}")
-            continue
         st.caption(line.currency_code)
         _balance_chart(line, window)
 
@@ -198,16 +169,14 @@ def _render_quick_summary(session) -> None:
         horizontal=True,
     )
     window = period_window(period, date.today())
-    slice_sets = _breakdown_slice_sets(session, window, breakdown)
     balances = monthly_balances(session, window)
 
-    if not slice_sets and not balances:
+    if not balances:
         st.info(translate("home.quick.no_data"))
         return
 
     st.write(translate("transactions.total_expenses"))
-    st.caption(translate("home.quick.net_of_refunds"))
-    _render_pie_section(slice_sets, breakdown)
+    _render_pie_section(_breakdown_slice_sets(session, window, breakdown))
 
     st.write(translate("transactions.total_balance"))
     _render_balance_section(balances, window)
