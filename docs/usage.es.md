@@ -100,6 +100,19 @@ por defecto de una cuenta activa.
 
 ## 5. Rutina mensual
 
+### Resumen rápido de Inicio
+
+**Inicio** muestra un resumen rápido sobre los enlaces: un gráfico circular de
+tus gastos (netos de reembolsos) por **Categoría** o **Centro de coste**, y un
+gráfico de **Balance** de ingresos menos gastos por mes, con barras verdes
+cuando los ingresos superan a los gastos y rojas en caso contrario. Elige
+**Lo que va de año** o **El mes pasado**. Los sectores menores que el 5% del
+total se agrupan en *Otros*; las categorías cuyos reembolsos superan a sus
+gastos se listan bajo el gráfico en lugar de dibujarse. Las cifras siguen las
+mismas reglas que Informes: solo movimientos validados, los reembolsos restan de
+su categoría y los ahorros, las inversiones y las transferencias internas quedan
+fuera.
+
 ### Importar un extracto
 
 1. Abre **Importar**.
