@@ -74,7 +74,13 @@ def _pie_chart(pie: Pie, currency_code: str) -> None:
         .mark_arc()
         .encode(
             theta=alt.Theta("value:Q"),
-            color=alt.Color("label:N", legend=alt.Legend(title=None)),
+            order=alt.Order("value:Q", sort="descending"),
+            color=alt.Color(
+                "label:N",
+                sort=None,
+                scale=alt.Scale(scheme="tableau20"),
+                legend=alt.Legend(title=None),
+            ),
             tooltip=[alt.Tooltip("label:N"), alt.Tooltip("amount:N")],
         )
     )

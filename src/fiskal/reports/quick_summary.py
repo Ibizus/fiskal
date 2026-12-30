@@ -47,7 +47,6 @@ class PeriodWindow:
     never crosses a year, so ``reference_year`` is the year of both dates.
     """
 
-    key: str
     from_date: date
     to_date: date
     reference_year: int
@@ -61,7 +60,6 @@ def period_window(key: str, today: date) -> PeriodWindow:
     """
     if key == YEAR_TO_DATE:
         return PeriodWindow(
-            key=key,
             from_date=date(today.year, 1, 1),
             to_date=today,
             reference_year=today.year,
@@ -69,7 +67,6 @@ def period_window(key: str, today: date) -> PeriodWindow:
     if key == LAST_MONTH:
         from_date, to_date = date_range_shortcut("last_month", today)
         return PeriodWindow(
-            key=key,
             from_date=from_date,
             to_date=to_date,
             reference_year=from_date.year,
